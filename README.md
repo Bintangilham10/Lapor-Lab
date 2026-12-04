@@ -1,0 +1,321 @@
+# LaporLab
+
+**Portal pelaporan integritas praktikum sebagai usulan solusi Program SAKSI.**
+
+LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
+
+> **Status proyek: perancangan.** README ini mendokumentasikan kesepakatan konsep dan teknologi. Aplikasi, database, autentikasi, serta pembatasan akses belum diimplementasikan. Fitur di bawah merupakan rancangan, bukan klaim kemampuan yang sudah tersedia.
+
+## Tujuan dan cakupan
+
+Menyediakan kanal tertutup untuk melaporkan dugaan suap atau pemberian imbalan, manipulasi presensi, manipulasi nilai, dan pelanggaran integritas praktikum lainnya. Pelapor dapat memantau perkembangan dan menjawab klarifikasi tanpa wajib membuat akun atau mencantumkan identitas.
+
+- **Cakupan penelitian:** tiga laboratorium sebagaimana dijelaskan dalam artikel kelompok.
+- **Cakupan solusi:** dapat diadopsi laboratorium di luar objek penelitian.
+- **Rencana pengenalan:** demonstrasi proyek kepada koordinator pada lima laboratorium untuk menawarkan solusi dan memperoleh masukan.
+- **Adopsi:** ditentukan oleh masing-masing laboratorium; proyek ini belum merupakan kanal resmi kampus atau bukti persetujuan adopsi.
+- **Demonstrasi:** menggunakan laboratorium, akun, dan laporan simulasi yang diberi penanda jelas dan dipisahkan dari laporan sungguhan.
+
+Satu aplikasi dirancang untuk mendukung beberapa laboratorium. Lab yang mengadopsi mempunyai konfigurasi anggota, administrator, Divisi Inti, serta dosen pembina masing-masing. Data dan kewenangan petugas dibatasi menurut laboratorium dan kasus.
+
+Program SAKSI dalam artikel mencakup silang-cek berkala, akses rekap transparan, kanal pelaporan, sanksi berjenjang, dan integritas melalui edukasi. LaporLab berfokus pada **kanal pelaporan dan proses penanganannya**, bukan seluruh komponen program.
+
+## Pengguna
+
+| Pengguna | Identitas / keanggotaan | Kewenangan |
+| --- | --- | --- |
+| Pelapor Asisten | Nama dan/atau kode asisten opsional | Mengirim laporan, melacak perkembangan, menjawab klarifikasi, menambah bukti |
+| Pelapor Praktikan | Nama dan/atau kelas opsional | Mengirim laporan, melacak perkembangan, menjawab klarifikasi, menambah bukti |
+| Administrator Lab | Satu atau beberapa admin dengan akun masing-masing | Memeriksa kelengkapan, meminta informasi, meneruskan laporan, mengelola akun dan akses sesuai kewenangan |
+| Divisi Inti Laboratorium | Koordinator, wakil koordinator, sekretaris, dan bendahara | Memeriksa substansi, melakukan tindak lanjut, mencatat hasil, dan menutup penanganan |
+| Dosen Pembina | Pembina yang ditetapkan lab | Menangani dan menyelesaikan kasus yang dialihkan karena konflik kepentingan |
+
+**Asisten/praktikan adalah jenis pelapor; anonim bukan peran terpisah.** Keduanya dapat mengosongkan identitas. Tidak perlu pilihan anonim tambahan pada formulir.
+
+Divisi Inti menggunakan satu jenis dashboard dengan **akun terpisah untuk setiap anggota**, bukan satu kredensial bersama. Koordinator atau wakil biasanya memimpin penanganan; sekretaris dan bendahara dapat memantau laporan yang diizinkan. Satu anggota menjadi penanggung jawab utama per laporan, tanpa menghilangkan akses anggota inti lain yang berwenang. Semua tindakan dicatat atas nama pelakunya.
+
+## Alur utama
+
+```mermaid
+flowchart TD
+    A[Pelapor memilih Asisten atau Praktikan] --> B[Isi identitas opsional]
+    B --> C[Isi kejadian, pihak terlapor, dan bukti]
+    C --> D[Periksa kembali dan kirim]
+    D --> E[Terima kode pelacakan rahasia]
+    D --> F[Pemeriksaan pihak terlapor dan pembatasan akses]
+    F --> G[Admin berwenang memeriksa kelengkapan]
+    G --> H{Informasi cukup?}
+    H -->|Belum| I[Minta informasi tambahan]
+    I --> J[Pelapor menjawab melalui halaman pelacakan]
+    J --> G
+    H -->|Ya| K{Anggota Divisi Inti terlapor?}
+    K -->|Tidak| L[Divisi Inti menangani]
+    K -->|Ya| M[Dosen Pembina menangani]
+    F -->|Tidak tersedia petugas internal yang netral| M
+    L --> N[Catat tindakan dan hasil]
+    M --> N
+    N --> O[Selesai atau ditutup dengan alasan]
+    E --> P[Pelapor memantau status dan pesan]
+```
+
+Kelengkapan laporan tidak otomatis membuktikan dugaan. Penanganan mencakup pemeriksaan bukti dan klarifikasi sebelum pencatatan hasil.
+
+## Formulir laporan
+
+### A. Jenis dan identitas pelapor
+
+| Kolom | Ketentuan |
+| --- | --- |
+| Jenis pelapor | Wajib: Asisten Laboratorium atau Praktikan |
+| Nama pelapor | Opsional untuk keduanya |
+| Kode asisten pelapor | Opsional; hanya ditampilkan untuk pelapor asisten |
+| Kelas | Opsional; hanya ditampilkan untuk pelapor praktikan |
+
+Teks bantuan: **“Identitas tidak wajib diisi. Kosongkan jika ingin melapor secara anonim.”**
+
+Anonim pada rancangan ini berarti identitas tidak diwajibkan dalam formulir, bukan jaminan anonimitas teknis menyeluruh. Kebijakan pencatatan server dan metadata harus ditetapkan sebelum menerima laporan nyata.
+
+### B. Kejadian
+
+| Kolom | Ketentuan |
+| --- | --- |
+| Laboratorium | Wajib dipilih |
+| Pihak yang dilaporkan | Wajib memberikan identitas atau informasi pengenal yang diketahui; bisa lebih dari satu pihak |
+| Tanggal kejadian | Wajib; tersedia penanda jika tanggal merupakan perkiraan |
+| Lokasi / konteks praktikum | Wajib dijelaskan |
+| Kategori | Wajib dipilih |
+| Kronologi | Wajib diisi secara rinci |
+
+Kategori awal:
+
+- Dugaan suap atau pemberian imbalan.
+- Manipulasi presensi.
+- Manipulasi nilai.
+- Pelanggaran integritas lainnya.
+
+Panduan kronologi:
+
+> Jelaskan apa yang terjadi, siapa yang terlibat, kapan dan di mana kejadian berlangsung, bagaimana prosesnya, serta dari mana Anda mengetahui kejadian tersebut. Bedakan hal yang Anda lihat atau alami langsung dengan informasi dari orang lain.
+
+### C. Beberapa pihak terlapor
+
+Satu laporan dapat menyebut asisten dan praktikan yang diduga terlibat bersama, atau pihak lain yang relevan. Jumlah terlapor mengikuti kejadian, bukan jenis pelapor. Pelapor tidak dipaksa menambahkan orang kedua jika tidak mengetahui keterlibatannya.
+
+- Asisten atau petugas: pilih nama/kode dari daftar anggota lab.
+- Praktikan: isi nama, NIM, kelas, atau keterangan pengenal yang diketahui. Tidak perlu menampilkan daftar seluruh mahasiswa.
+- Sediakan pilihan **“Tidak tahu identitas lengkap”** dan **“Tidak ada dalam daftar”**.
+- Sediakan tombol **“Tambah pihak terlapor”**.
+- Bedakan label **kode asisten pelapor** dengan **kode asisten terlapor**.
+
+Identitas terlapor yang belum jelas diperiksa melalui akses terbatas sebelum laporan dibagikan kepada petugas lainnya.
+
+### D. Bukti pendukung
+
+- Gambar bersifat **opsional** dan boleh lebih dari satu.
+- Kronologi serta informasi pendukung harus jelas dan dapat diperiksa.
+- Setiap lampiran dapat diberi penjelasan hubungannya dengan kejadian.
+- Tanpa gambar, pelapor menjelaskan informasi pendukung yang diketahui.
+- Admin dapat meminta tambahan informasi atau bukti sebelum laporan diteruskan.
+
+Teks bantuan:
+
+> Lampirkan gambar sejelas dan selengkap mungkin jika tersedia. Jelaskan bagian yang mendukung laporan. Hindari menyertakan informasi pribadi yang tidak berkaitan dengan kejadian.
+
+Jenis berkas, batas ukuran, jumlah lampiran, dan penanganan metadata gambar belum ditetapkan.
+
+### E. Pemeriksaan akhir
+
+Pelapor melihat ringkasan, dapat memperbaiki isian, lalu menyetujui pernyataan bahwa laporan disampaikan dengan jujur berdasarkan informasi yang diketahuinya sebelum mengirim.
+
+## Halaman pelapor
+
+```text
+Beranda
+├── Tentang LaporLab dan Program SAKSI
+├── Buat Laporan
+├── Lacak Laporan
+└── Panduan Pelaporan
+
+Buat Laporan
+├── Jenis dan identitas pelapor
+├── Detail kejadian dan pihak terlapor
+├── Bukti pendukung
+└── Periksa dan kirim
+
+Konfirmasi Pengiriman
+├── Kode pelacakan rahasia
+├── Salin / unduh kode
+└── Buka pelacakan
+
+Lacak Laporan
+├── Masukkan kode rahasia
+├── Status dan riwayat perkembangan
+├── Detail laporan sendiri
+├── Pesan petugas dan jawaban pelapor
+├── Bukti tambahan
+└── Hasil / alasan penutupan
+```
+
+Pelapor tidak wajib membuat akun. Kode pelacakan harus sulit ditebak karena berfungsi sebagai akses rahasia, bukan sekadar nomor urut. Kode disimpan oleh pelapor dan tidak dibagikan. Untuk laporan anonim, kode yang hilang tidak dapat dipulihkan melalui identitas yang tidak dikumpulkan.
+
+## Portal petugas
+
+Satu halaman login menampilkan menu berdasarkan peran dan laboratorium petugas.
+
+| Dashboard | Menu utama |
+| --- | --- |
+| Administrator Lab | Ringkasan, laporan masuk, pemeriksaan kelengkapan, klarifikasi, penerusan / penugasan, pengelolaan akun |
+| Divisi Inti Laboratorium | Ringkasan, laporan yang diizinkan, tugas saya, tindak lanjut, hasil penanganan, arsip |
+| Dosen Pembina | Laporan eskalasi, detail dan bukti, klarifikasi, penugasan, tindak lanjut, hasil dan arsip |
+
+Detail laporan memuat kronologi, bukti, identitas pelapor jika diisi dan aksesnya diizinkan, status, penanggung jawab, percakapan, catatan internal, serta riwayat tindakan.
+
+**Pesan untuk pelapor dan catatan internal dibuat terpisah.** Identitas pelapor hanya ditampilkan kepada petugas yang berwenang dan membutuhkannya untuk menangani kasus.
+
+## Status dan penutupan
+
+| Status | Makna |
+| --- | --- |
+| Diterima | Laporan berhasil dikirim |
+| Diverifikasi | Kelengkapan dan kejelasan sedang diperiksa |
+| Perlu informasi | Menunggu klarifikasi atau bukti tambahan dari pelapor |
+| Ditindaklanjuti | Divisi Inti atau pembina sedang menangani |
+| Selesai | Penanganan selesai dan hasil dicatat |
+| Ditutup tanpa tindak lanjut | Proses tidak dilanjutkan dengan alasan tercatat |
+
+Setelah pelapor menjawab permintaan informasi, laporan kembali ke tahap pemeriksaan atau penanganan sebelumnya. Status **Selesai** tidak otomatis menyatakan terlapor terbukti bersalah.
+
+Kewenangan penutupan:
+
+- Admin: penutupan administratif, seperti duplikat atau di luar lingkup.
+- Divisi Inti: hasil penanganan kasus biasa.
+- Dosen pembina: hasil penanganan kasus yang dialihkan kepadanya.
+- Semua penutupan mencantumkan alasan atau hasil yang dapat dibaca pelapor, tanpa membuka catatan internal atau informasi pihak lain yang tidak perlu.
+
+## Konflik kepentingan dan akses
+
+| Kondisi | Jalur penanganan |
+| --- | --- |
+| Asisten / praktikan dilaporkan | Admin berwenang memeriksa, Divisi Inti menindaklanjuti |
+| Administrator dilaporkan | Admin lain yang tidak terlibat memeriksa; jika tidak tersedia, dialihkan ke pembina |
+| Salah satu anggota Divisi Inti dilaporkan | **Wajib dialihkan ke dosen pembina**, bukan diselesaikan anggota inti lainnya |
+| Konflik kepentingan luas / tidak ada petugas internal netral | Dosen pembina |
+| Dosen pembina ikut dilaporkan | Pengganti berwenang perlu ditetapkan sebelum penggunaan nyata |
+
+Aturan rancangan:
+
+1. Petugas terlapor tidak dapat membuka kasusnya melalui akun petugas, termasuk detail, bukti, identitas pelapor, pesan, dan catatan internal.
+2. Pembatasan diperiksa sebelum laporan ditampilkan kepada petugas; menyembunyikan tombol di frontend tidak cukup.
+3. Hak mengelola akun tidak otomatis memberikan akses ke seluruh laporan atau izin menaikkan hak sendiri.
+4. Semua akses dibatasi menurut laboratorium, peran, penugasan, dan konflik kepentingan.
+5. Perubahan status, penugasan, pengalihan, serta hasil dicatat beserta pelakunya.
+6. Usulan untuk kasus eskalasi: akses detail dibatasi kepada pembina dan petugas netral yang ditunjuk. Matriks akses rinci difinalisasi sebelum implementasi.
+7. Jika pembina belum dikonfigurasi, tampilkan kebutuhan penetapan pembina; jangan menyatakan laporan telah diteruskan.
+
+Laporan bukan postingan publik. Jika statistik ditambahkan, gunakan rekap tanpa identitas dan rincian yang mengungkap kasus.
+
+## Teknologi yang disepakati
+
+| Bagian | Teknologi |
+| --- | --- |
+| Frontend | HTML, CSS, JavaScript tanpa framework frontend |
+| Backend | Node.js + Express |
+| Database | PostgreSQL |
+| Bukti gambar | Penyimpanan berkas privat; database menyimpan metadata dan keterkaitannya dengan laporan |
+| Kontrol versi | Git dan GitHub |
+
+```text
+Browser: HTML + CSS + JavaScript
+                  |
+                  v
+          Backend Node.js + Express
+                  |
+                  +-- PostgreSQL: akun, laporan, pesan, riwayat
+                  |
+                  +-- Penyimpanan privat: bukti gambar
+```
+
+Frontend mengakses data melalui backend. Backend menangani validasi, autentikasi petugas, pemeriksaan akses, dan aturan proses. Bukti tidak disajikan sebagai berkas publik; pengambilannya melalui pemeriksaan akses.
+
+PostgreSQL dipilih karena data saling berhubungan dan membutuhkan konsistensi, misalnya perubahan status beserta pencatatan riwayat dalam satu transaksi. Penyedia hosting, penyimpanan produksi, metode sesi login, pustaka akses database, dan versi dependensi akan dipilih pada tahap implementasi.
+
+## Rancangan data awal
+
+Tabel berikut adalah daftar entitas konseptual, **belum ERD atau skema final**.
+
+| Entitas | Fungsi |
+| --- | --- |
+| Laboratorium | Konfigurasi dan identitas lab |
+| Petugas | Akun login masing-masing petugas |
+| Keanggotaan / peran | Hubungan akun dengan lab, peran, dan jabatan |
+| Laporan | Jenis pelapor, identitas opsional, kejadian, kategori, dan status |
+| Pihak terlapor | Beberapa pihak per laporan; terkait akun petugas jika identitas cocok |
+| Lampiran | Metadata dan lokasi privat bukti awal / tambahan |
+| Penugasan | Penanggung jawab serta riwayat pengalihan |
+| Pesan klarifikasi | Percakapan pelapor dengan petugas |
+| Catatan penanganan | Catatan internal dan hasil |
+| Riwayat aktivitas | Pelaku, waktu, dan tindakan |
+
+Koordinator, wakil, sekretaris, dan bendahara menggunakan peran Divisi Inti; jabatan menjadi keterangan keanggotaan. Pelapor tidak membutuhkan akun petugas. Identitas yang tidak diisi tetap kosong.
+
+## Penyimpanan dan demonstrasi
+
+- Pisahkan data simulasi dari data operasional.
+- Jangan memasukkan bukti nyata, identitas pelapor, kredensial, atau salinan database ke repositori.
+- Batasi akses identitas dan bukti berdasarkan kebutuhan penanganan.
+- Durasi penyimpanan, kewenangan penghapusan, pencadangan, serta kebijakan log / metadata harus ditetapkan bersama lab yang mengadopsi; penyimpanan tanpa batas belum disepakati.
+- Mekanisme dan prosedur tersebut belum diimplementasikan.
+
+## Ruang lingkup versi pertama
+
+- Beranda, panduan, dan informasi Program SAKSI.
+- Pelaporan asisten / praktikan dengan identitas opsional.
+- Beberapa pihak terlapor dalam satu laporan.
+- Bukti gambar dan klarifikasi privat.
+- Pelacakan menggunakan kode rahasia.
+- Dashboard admin, Divisi Inti, dan pembina.
+- Pemeriksaan kelengkapan, penugasan, eskalasi, dan penutupan.
+- Riwayat status dan tindakan.
+- Data simulasi untuk presentasi.
+
+Belum termasuk forum publik, integrasi presensi / nilai, penetapan sanksi otomatis, serta implementasi seluruh Program SAKSI.
+
+## Tahapan pengerjaan
+
+1. Dokumentasikan konsep dan teknologi dalam README ini.
+2. Finalisasi matriks hak akses dan aturan yang masih terbuka.
+3. Buat ERD serta rancangan database.
+4. Buat rancangan tampilan halaman pelapor dan portal petugas.
+5. Implementasikan frontend, backend, dan database.
+6. Uji alur utama, beberapa terlapor, batas antar-lab, akses bukti, serta eskalasi konflik kepentingan.
+7. Siapkan demonstrasi dan panduan penggunaan.
+8. Sesuaikan konfigurasi dan kebijakan dengan lab yang bersedia mengadopsi.
+
+### Keputusan yang masih terbuka
+
+- Nama lab, daftar anggota, serta pembina untuk penggunaan nyata.
+- Pengganti jika pembina terlibat atau tidak tersedia.
+- Matriks akses detail kasus eskalasi dan hak pengelolaan akun.
+- Format, jumlah, ukuran, validasi, serta metadata lampiran.
+- Masa penyimpanan, pencadangan, penghapusan, dan kebijakan log.
+- Prosedur jika pelapor tidak merespons, pembukaan kembali laporan, dan target waktu layanan.
+- Hosting, penyimpanan produksi, serta detail autentikasi dan dependensi.
+
+## Menjalankan proyek
+
+Belum ada aplikasi yang dapat dijalankan. Perintah instalasi, konfigurasi lingkungan, migrasi database, pengisian data simulasi, pengujian, dan menjalankan server akan ditambahkan setelah implementasi tersedia.
+
+## Tim dan dokumen acuan
+
+**Kelompok 5:** Roy Aldonit Zidomi, Juanda Sitorus, Muhammad Akbar Alghifari, Ruben Alfa Richie, dan Bintang Ilham Pratama.
+
+**Dosen pengampu:** Dr. Epin Saepudin, M.Pd.
+
+Dokumen acuan yang diberikan tim:
+
+- `ARTIKEL KEWARGANEGARAAN_ KELOMPOK 5.pdf`
+- `Bukti Publikasi Artikel_KELOMPOK 5.pdf`
+
+Dokumen tersebut menjadi bahan konteks penelitian; aturan produk pada README ini mengikuti hasil diskusi tim. PDF bukti publikasi memuat tulisan “Kelompok 4”, sedangkan artikel dan identitas proyek menyebut “Kelompok 5”; penamaan dokumen perlu diselaraskan oleh tim.
+
+Repositori: [Bintangilham10/Lapor-Lab](https://github.com/Bintangilham10/Lapor-Lab).
