@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: perancangan.** README ini mendokumentasikan kesepakatan konsep dan teknologi. Aplikasi, database, autentikasi, serta pembatasan akses belum diimplementasikan. Fitur di bawah merupakan rancangan, bukan klaim kemampuan yang sudah tersedia.
+> **Status proyek: fondasi pengembangan.** Struktur frontend, server Express, endpoint kesehatan, serta konfigurasi PostgreSQL lokal sudah disiapkan. Formulir, dashboard, skema laporan, autentikasi, dan aturan akses kasus belum diimplementasikan. Fitur produk di bawah masih merupakan rancangan.
 
 ## Tujuan dan cakupan
 
@@ -303,7 +303,72 @@ Belum termasuk forum publik, integrasi presensi / nilai, penetapan sanksi otomat
 
 ## Menjalankan proyek
 
-Belum ada aplikasi yang dapat dijalankan. Perintah instalasi, konfigurasi lingkungan, migrasi database, pengisian data simulasi, pengujian, dan menjalankan server akan ditambahkan setelah implementasi tersedia.
+Prasyarat: Node.js 24 LTS, npm, dan Docker Desktop dengan Linux containers untuk PostgreSQL lokal. HTML, CSS, dan JavaScript berjalan langsung tanpa proses build frontend.
+
+```powershell
+npm ci
+npm run setup:env
+npm run db:up
+npm run db:check
+npm run dev
+```
+
+Buka **http://127.0.0.1:3000**. Halaman awal hanya menunjukkan bahwa frontend dan backend terpasang; belum menerima laporan. Endpoint `/api/health` memeriksa server, bukan koneksi database. Gunakan `npm run db:check` untuk pemeriksaan database terpisah.
+
+`npm run setup:env` membuat `.env` dengan password database lokal acak dan tidak menimpa konfigurasi yang sudah ada. `.env` tidak masuk Git. PostgreSQL berjalan pada `127.0.0.1:5433` dengan volume Docker persisten. Jangan mengganti kredensial `.env` untuk volume yang sudah terinisialisasi tanpa mengubah kredensial database juga.
+
+```powershell
+npm test
+npm run db:down
+```
+
+Perintah `db:down` menghentikan database tanpa menghapus datanya. Migrasi dan seed akan dibuat setelah ERD disepakati; foldernya saat ini masih kosong.
+
+### Struktur direktori
+
+```text
+frontend/
+  index.html                 Halaman pemeriksaan instalasi
+  assets/css/style.css       Gaya dasar
+  assets/js/app.js           Pemeriksaan backend
+backend/src/
+  app.js                     Express, header keamanan, static frontend
+  server.js                  Server HTTP dan shutdown
+  config/database.js         Pool koneksi PostgreSQL
+  routes/                    Disiapkan untuk endpoint fitur
+  controllers/               Disiapkan untuk penanganan request
+  services/                  Disiapkan untuk aturan proses
+  middleware/                Disiapkan untuk autentikasi dan otorisasi
+  validators/                Disiapkan untuk validasi formulir
+database/
+  migrations/                Disiapkan untuk migrasi SQL
+  seeds/                     Disiapkan untuk data simulasi
+storage/uploads/             Bukti privat; tidak dilayani sebagai static
+scripts/
+  setup-env.js               Membuat konfigurasi lokal
+  check-db.js                Memeriksa koneksi database
+tests/app.test.js            Pemeriksaan server dan batas berkas publik
+docs/                        Disiapkan untuk ERD dan rancangan halaman
+compose.yaml                 PostgreSQL lokal melalui Docker
+.env.example                 Contoh konfigurasi tanpa rahasia
+package.json                 Dependensi dan perintah proyek
+package-lock.json            Versi dependensi untuk instalasi konsisten
+```
+
+### Dependensi awal
+
+| Paket | Tujuan | Status |
+| --- | --- | --- |
+| Express | Server HTTP dan routing | Digunakan |
+| pg | Koneksi PostgreSQL | Digunakan pada pemeriksaan database |
+| Helmet | Header keamanan HTTP | Digunakan |
+| Zod | Validasi masukan | Terpasang; integrasi fitur menyusul |
+| express-rate-limit | Pembatasan permintaan | Terpasang; konfigurasi menyusul |
+| express-session + connect-pg-simple | Sesi login petugas yang disimpan di PostgreSQL | Terpasang; autentikasi belum tersedia |
+| argon2 | Hash password petugas | Terpasang; autentikasi belum tersedia |
+| Multer | Penerimaan unggahan | Terpasang; endpoint upload belum tersedia |
+
+Pengujian menggunakan `node:test` bawaan Node.js. Berkas `.gitkeep` mempertahankan direktori yang masih kosong di Git. Folder `.tools` hanya alat pembacaan PDF lokal dari tahap penelitian, bukan dependensi aplikasi dan tidak masuk Git.
 
 ## Tim dan dokumen acuan
 
