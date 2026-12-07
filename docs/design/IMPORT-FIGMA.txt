@@ -1,0 +1,21 @@
+# Paket desain LaporLab
+
+30 artboard SVG: 20 desktop/komponen dan 10 mobile. Buka index.html untuk meninjau semuanya. Revisi anti-slop tanggal 6 Desember 2026; seluruh kontrol di dalam artboard tetap berupa gambar statis.
+
+Impor ke Figma: ekstrak ZIP, buka file desain Figma, lalu seret berkas SVG pilihan ke kanvas. Bentuk dan teks menggunakan elemen SVG, bukan gambar raster. Periksa font dan ukuran setelah impor. Tidak ada file .fig atau tautan Figma yang dibuat oleh generator ini. SVG tidak otomatis membawa Auto Layout, komponen reusable, atau prototipe interaktif.
+
+Alur prototipe yang perlu dihubungkan di Figma:
+01 Buat Laporan → 02 → 03 → 04 → 05 → 06 → 08.
+01 Lacak Laporan → 07 → 08.
+01 Portal Petugas → 09 → 10 (admin), 11 (inti), atau 21 (pembina), sesuai akun.
+11 Buka laporan → 12. Eskalasi inti ditangani pembina melalui 13.
+10 Buka laporan → 19. Kelola anggota → 20. 21 Buka laporan → 13. Panduan → 22.
+15–18 adalah variasi mobile; 14 memuat dasar komponen dan contoh keadaan UI.
+25 adalah menu mobile. 15 Buat laporan → 16 → 26 → 27 → 28 → 29 → 17.
+15 Lacak laporan → 30 → 17. 23–24 memuat keadaan kosong, memuat, gagal, dan klarifikasi.
+
+Di halaman 05, Kirim memerlukan pernyataan kejujuran. 06 hanya ditampilkan setelah konfirmasi server. Status, percakapan, dan jumlah laporan pada desain adalah ilustrasi. Identitas anggota inti terlapor tidak mendapat akses kasusnya. Kode DEMO bukan rancangan token produksi.
+
+Cakupan: layar inti dan alur formulir mobile lengkap sebagai spesifikasi statis. Formulir edit akun, detail penanganan petugas mobile, variasi tablet, dan seluruh interaksi aplikasi masih perlu implementasi dan pengujian. Aturan lengkap tetap mengacu pada docs/ui-ux.md dan README proyek. Menu “Tentang SAKSI”, “Tugas saya”, dan “Arsip” tidak ditampilkan sebagai navigasi sampai layar tujuannya tersedia; fungsi tersebut tetap bagian rencana produk.
+
+Generator: python scripts/generate-ui-design.py. Tidak memerlukan paket Python tambahan. Generator menimpa artboard hasil generasi di folder ini; lakukan perubahan pada skrip atau salin desain hasil revisi ke file terpisah.

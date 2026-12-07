@@ -1,0 +1,182 @@
+[
+  {
+    "file": "01-beranda-desktop.svg",
+    "title": "Beranda · desktop",
+    "width": 1440,
+    "height": 1120
+  },
+  {
+    "file": "02-form-pelapor-desktop.svg",
+    "title": "Formulir · jenis pelapor",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "03-form-kejadian-desktop.svg",
+    "title": "Formulir · kejadian dan terlapor",
+    "width": 1440,
+    "height": 1190
+  },
+  {
+    "file": "04-form-bukti-desktop.svg",
+    "title": "Formulir · bukti",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "05-tinjau-desktop.svg",
+    "title": "Formulir · tinjau sebelum kirim",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "06-berhasil-desktop.svg",
+    "title": "Laporan berhasil · simpan kode",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "07-lacak-masuk-desktop.svg",
+    "title": "Pelacakan · masukkan kode",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "08-pelacakan-detail-desktop.svg",
+    "title": "Pelacakan · status dan klarifikasi",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "09-login-petugas-desktop.svg",
+    "title": "Portal petugas · login",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "10-dashboard-admin-desktop.svg",
+    "title": "Administrator · dashboard",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "11-dashboard-inti-desktop.svg",
+    "title": "Divisi Inti · dashboard",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "12-detail-penanganan-desktop.svg",
+    "title": "Divisi Inti · detail penanganan",
+    "width": 1440,
+    "height": 1120
+  },
+  {
+    "file": "13-eskalasi-pembina-desktop.svg",
+    "title": "Pembina · kasus eskalasi",
+    "width": 1440,
+    "height": 1120
+  },
+  {
+    "file": "14-komponen-status.svg",
+    "title": "Komponen · status dan keadaan",
+    "width": 1440,
+    "height": 1150
+  },
+  {
+    "file": "15-beranda-mobile.svg",
+    "title": "Beranda · mobile",
+    "width": 390,
+    "height": 1160
+  },
+  {
+    "file": "16-form-mobile.svg",
+    "title": "Formulir · mobile",
+    "width": 390,
+    "height": 1190
+  },
+  {
+    "file": "17-pelacakan-mobile.svg",
+    "title": "Pelacakan · mobile",
+    "width": 390,
+    "height": 1140
+  },
+  {
+    "file": "18-dashboard-mobile.svg",
+    "title": "Divisi Inti · mobile",
+    "width": 390,
+    "height": 1230
+  },
+  {
+    "file": "19-verifikasi-admin-desktop.svg",
+    "title": "Administrator · verifikasi laporan",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "20-anggota-admin-desktop.svg",
+    "title": "Administrator · anggota dan akun",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "21-dashboard-pembina-desktop.svg",
+    "title": "Pembina · dashboard eskalasi",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "22-panduan-desktop.svg",
+    "title": "Panduan pelaporan · desktop",
+    "width": 1440,
+    "height": 1040
+  },
+  {
+    "file": "23-keadaan-pelaporan.svg",
+    "title": "Pelaporan · keadaan gagal dan klarifikasi",
+    "width": 1440,
+    "height": 1150
+  },
+  {
+    "file": "24-keadaan-data-petugas.svg",
+    "title": "Petugas · kosong, memuat, gagal",
+    "width": 1440,
+    "height": 1150
+  },
+  {
+    "file": "25-menu-mobile.svg",
+    "title": "Navigasi · mobile",
+    "width": 390,
+    "height": 780
+  },
+  {
+    "file": "26-kejadian-mobile.svg",
+    "title": "Formulir · kejadian mobile",
+    "width": 390,
+    "height": 1550
+  },
+  {
+    "file": "27-bukti-mobile.svg",
+    "title": "Formulir · bukti mobile",
+    "width": 390,
+    "height": 1080
+  },
+  {
+    "file": "28-tinjau-mobile.svg",
+    "title": "Formulir · tinjau mobile",
+    "width": 390,
+    "height": 1230
+  },
+  {
+    "file": "29-berhasil-mobile.svg",
+    "title": "Laporan berhasil · mobile",
+    "width": 390,
+    "height": 1030
+  },
+  {
+    "file": "30-lacak-masuk-mobile.svg",
+    "title": "Pelacakan · masukkan kode mobile",
+    "width": 390,
+    "height": 900
+  }
+]
