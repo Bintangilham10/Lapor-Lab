@@ -1,23 +1,34 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="id">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>LaporLab — Persiapan Proyek</title>
-    <link rel="stylesheet" href="/assets/css/style.css">
-    <script src="/assets/js/app.js" defer></script>
-  </head>
-  <body>
-    <main>
-      <p class="eyebrow">PROGRAM SAKSI · KELOMPOK 5</p>
-      <h1>LaporLab</h1>
-      <p class="lead">Kanal Pelaporan Integritas Laboratorium</p>
-      <section aria-labelledby="stage">
-        <h2 id="stage">Fondasi proyek siap dikembangkan.</h2>
-        <p>Halaman ini untuk memeriksa instalasi. Formulir laporan dan portal petugas belum tersedia.</p>
-        <p id="server-status" role="status">Memeriksa backend…</p>
-      </section>
-      <p class="note">Versi persiapan · Belum menerima laporan sungguhan</p>
-    </main>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Demo LaporLab, portal pelaporan integritas praktikum.">
+  <title>LaporLab | Pelaporan integritas praktikum</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script defer src="assets/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main-content">Langsung ke konten</a>
+  <header id="site-header">
+    <div class="container topbar">
+      <a class="brand" href="#beranda">LaporLab</a>
+      <span class="brand-note">Pelaporan integritas praktikum</span>
+      <button class="button secondary menu-toggle" type="button" aria-expanded="false" aria-controls="main-nav">Menu</button>
+      <nav id="main-nav" aria-label="Navigasi utama">
+        <a href="#beranda">Beranda</a>
+        <a href="#panduan">Panduan</a>
+        <a class="button secondary" href="#lacak">Lacak laporan</a>
+        <a href="#petugas">Portal petugas</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main-content" tabindex="-1"></main>
+  <footer class="container site-footer" id="site-footer">
+    <span>LaporLab · Kelompok 5 · Pendidikan Kewarganegaraan</span>
+    <span>Demonstrasi · Data simulasi</span>
+  </footer>
+  <noscript>Aktifkan JavaScript untuk mencoba formulir, pelacakan, dan portal petugas.</noscript>
+  <div id="announcement" class="sr-only" role="status"></div>
+</body>
 </html>

@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: fondasi pengembangan.** Struktur frontend, server Express, endpoint kesehatan, serta konfigurasi PostgreSQL lokal sudah disiapkan. Formulir, dashboard, skema laporan, autentikasi, dan aturan akses kasus belum diimplementasikan. Fitur produk di bawah masih merupakan rancangan.
+> **Status proyek: demo frontend.** Beranda, formulir, pelacakan, dan portal petugas sudah bisa dicoba dengan data simulasi. Server Express dan konfigurasi PostgreSQL lokal tersedia. Penyimpanan laporan, autentikasi, dan otorisasi kasus pada backend masih dalam rancangan.
 
 ## Tujuan dan cakupan
 
@@ -282,6 +282,8 @@ Belum termasuk forum publik, integrasi presensi / nilai, penetapan sanksi otomat
 
 ## Tahapan pengerjaan
 
+Rancangan UI/UX tersedia dalam [galeri 30 artboard](docs/design/index.html), [paket SVG untuk Figma](docs/design/laporlab-ui-ux-svg.zip), dan [spesifikasi UI/UX](docs/ui-ux.md). Revisi selama pengembangan mengikuti [arah desain](DESIGN.md). Ini desain statis dengan data simulasi; belum berupa prototipe Figma interaktif atau implementasi halaman aplikasi.
+
 1. Dokumentasikan konsep dan teknologi dalam README ini.
 2. Finalisasi matriks hak akses dan aturan yang masih terbuka.
 3. Buat ERD serta rancangan database.
@@ -313,7 +315,11 @@ npm run db:check
 npm run dev
 ```
 
-Buka **http://127.0.0.1:3000**. Halaman awal hanya menunjukkan bahwa frontend dan backend terpasang; belum menerima laporan. Endpoint `/api/health` memeriksa server, bukan koneksi database. Gunakan `npm run db:check` untuk pemeriksaan database terpisah.
+Buka **http://127.0.0.1:3000**. Untuk melihat demo tanpa database dan server, buka `frontend/index.html` langsung di browser. Data laporan dan perubahan petugas hanya ada dalam memori tab. Memuat ulang mengembalikan data contoh. Lampiran hanya dicatat sebagai nama berkas. Portal petugas menggunakan pemilihan peran demo.
+
+Untuk mencoba alur, buat laporan di Laboratorium Demo, simpan kode, lalu buka portal sebagai Administrator Lab. Setelah laporan diteruskan, ganti ke Divisi Inti atau Dosen Pembina sesuai pihak terlapor. Pelacakan juga memiliki tombol **Gunakan kode contoh** untuk mencoba menjawab klarifikasi. Gunakan data fiktif.
+
+Endpoint `/api/health` memeriksa server. Untuk memeriksa PostgreSQL secara terpisah, jalankan `npm run db:check`.
 
 `npm run setup:env` membuat `.env` dengan password database lokal acak dan tidak menimpa konfigurasi yang sudah ada. `.env` tidak masuk Git. PostgreSQL berjalan pada `127.0.0.1:5433` dengan volume Docker persisten. Jangan mengganti kredensial `.env` untuk volume yang sudah terinisialisasi tanpa mengubah kredensial database juga.
 
@@ -328,9 +334,9 @@ Perintah `db:down` menghentikan database tanpa menghapus datanya. Migrasi dan se
 
 ```text
 frontend/
-  index.html                 Halaman pemeriksaan instalasi
-  assets/css/style.css       Gaya dasar
-  assets/js/app.js           Pemeriksaan backend
+  index.html                 Halaman utama demo frontend
+  assets/css/style.css       Gaya dan tata letak responsif
+  assets/js/app.js           Alur pelapor dan portal petugas simulasi
 backend/src/
   app.js                     Express, header keamanan, static frontend
   server.js                  Server HTTP dan shutdown
