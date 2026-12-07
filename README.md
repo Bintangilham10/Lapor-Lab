@@ -79,7 +79,7 @@ Anonim pada rancangan ini berarti identitas tidak diwajibkan dalam formulir, buk
 
 | Kolom | Ketentuan |
 | --- | --- |
-| Laboratorium | Wajib dipilih |
+| Laboratorium | Demo menggunakan satu konteks lab tanpa pilihan lab pada formulir |
 | Pihak yang dilaporkan | Wajib memberikan identitas atau informasi pengenal yang diketahui; bisa lebih dari satu pihak |
 | Tanggal kejadian | Wajib; tersedia penanda jika tanggal merupakan perkiraan |
 | Lokasi / konteks praktikum | Wajib dijelaskan |
@@ -99,9 +99,9 @@ Panduan kronologi:
 
 ### C. Beberapa pihak terlapor
 
-Satu laporan dapat menyebut asisten dan praktikan yang diduga terlibat bersama, atau pihak lain yang relevan. Jumlah terlapor mengikuti kejadian, bukan jenis pelapor. Pelapor tidak dipaksa menambahkan orang kedua jika tidak mengetahui keterlibatannya.
+Jenis terlapor pada formulir adalah asisten dan praktikan. Satu laporan dapat menyebut beberapa orang sesuai kejadian. Jabatan seperti administrator dan anggota Divisi Inti diperiksa dari identitas asisten.
 
-- Asisten atau petugas: pilih nama/kode dari daftar anggota lab.
+- Asisten: isi nama atau kode asisten yang diketahui.
 - Praktikan: isi nama, NIM, kelas, atau keterangan pengenal yang diketahui. Tidak perlu menampilkan daftar seluruh mahasiswa.
 - Sediakan pilihan **“Tidak tahu identitas lengkap”** dan **“Tidak ada dalam daftar”**.
 - Sediakan tombol **“Tambah pihak terlapor”**.
@@ -111,15 +111,15 @@ Identitas terlapor yang belum jelas diperiksa melalui akses terbatas sebelum lap
 
 ### D. Bukti pendukung
 
-- Gambar bersifat **opsional** dan boleh lebih dari satu.
+- **Minimal satu gambar bukti wajib**. Pelapor boleh memilih lebih dari satu gambar.
 - Kronologi serta informasi pendukung harus jelas dan dapat diperiksa.
 - Setiap lampiran dapat diberi penjelasan hubungannya dengan kejadian.
-- Tanpa gambar, pelapor menjelaskan informasi pendukung yang diketahui.
+- Jelaskan apa yang terlihat pada gambar dan kaitannya dengan kejadian.
 - Admin dapat meminta tambahan informasi atau bukti sebelum laporan diteruskan.
 
 Teks bantuan:
 
-> Lampirkan gambar sejelas dan selengkap mungkin jika tersedia. Jelaskan bagian yang mendukung laporan. Hindari menyertakan informasi pribadi yang tidak berkaitan dengan kejadian.
+> Lampirkan minimal satu gambar yang jelas. Jelaskan bagian yang mendukung laporan. Hindari menyertakan informasi pribadi yang tidak berkaitan dengan kejadian.
 
 Jenis berkas, batas ukuran, jumlah lampiran, dan penanganan metadata gambar belum ditetapkan.
 
@@ -315,9 +315,9 @@ npm run db:check
 npm run dev
 ```
 
-Buka **http://127.0.0.1:3000**. Untuk melihat demo tanpa database dan server, buka `frontend/index.html` langsung di browser. Data laporan dan perubahan petugas hanya ada dalam memori tab. Memuat ulang mengembalikan data contoh. Lampiran hanya dicatat sebagai nama berkas. Portal petugas menggunakan pemilihan peran demo.
+Buka **http://127.0.0.1:3000**. Untuk melihat demo tanpa database dan server, buka `frontend/index.html` langsung di browser. Data laporan dan perubahan petugas hanya ada dalam memori tab. Memuat ulang mengembalikan data contoh. Lampiran hanya dicatat sebagai nama berkas. Portal petugas menggunakan akun simulasi dengan username `admin`, `inti`, atau `pembina`, dan password `laporlab-demo`.
 
-Untuk mencoba alur, buat laporan di Laboratorium Demo, simpan kode, lalu buka portal sebagai Administrator Lab. Setelah laporan diteruskan, ganti ke Divisi Inti atau Dosen Pembina sesuai pihak terlapor. Pelacakan juga memiliki tombol **Gunakan kode contoh** untuk mencoba menjawab klarifikasi. Gunakan data fiktif.
+Untuk mencoba alur, buat laporan dengan gambar contoh, simpan kode, lalu masuk sebagai Administrator Lab. Setelah laporan diteruskan, keluar dan masuk sebagai Divisi Inti atau Dosen Pembina sesuai pihak terlapor. Gunakan nama Koordinator Demo atau kode AST-03 sebagai terlapor jenis Asisten untuk mencoba pengalihan ke pembina. Pelacakan juga memiliki tombol **Gunakan kode contoh** untuk mencoba menjawab klarifikasi. Gunakan data fiktif.
 
 Endpoint `/api/health` memeriksa server. Untuk memeriksa PostgreSQL secara terpisah, jalankan `npm run db:check`.
 

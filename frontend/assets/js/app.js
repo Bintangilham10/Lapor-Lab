@@ -3,8 +3,10 @@ const announcement = document.querySelector('#announcement');
 const menu = document.querySelector('.menu-toggle');
 const categories = ['Dugaan suap atau imbalan', 'Manipulasi presensi', 'Manipulasi nilai', 'Pelanggaran integritas lainnya'];
 const roles = { admin: 'Administrator Lab', inti: 'Divisi Inti', pembina: 'Dosen Pembina' };
-const parties = ['Asisten', 'Praktikan', 'Administrator Lab', 'Anggota Divisi Inti', 'Pihak lain'];
-const trackingExample = 'DEMO-7Q4M-9R2X-6W8N';
+const demoPassword = 'laporlab-demo';
+const parties = ['Asisten', 'Praktikan'];
+const demoCoreAssistant = { name: 'Koordinator Demo', code: 'AST-03' };
+const trackingExample = '7Q4M-9R2X-6W8N';
 const steps = ['Pelapor', 'Kejadian', 'Bukti', 'Tinjau'];
 
 let step = 0;
@@ -17,7 +19,7 @@ let caseFilter = '';
 let activePage;
 
 function newDraft() {
-  return { type: '', lab: '', name: '', reporterCode: '', date: '', approximate: false, location: '', category: '', story: '', explanation: '', confirmed: false, files: [], parties: [{ kind: '', identity: '', unknown: false }] };
+  return { type: '', name: '', reporterCode: '', date: '', approximate: false, location: '', category: '', story: '', explanation: '', confirmed: false, files: [], parties: [{ kind: '', identity: '', unknown: false }] };
 }
 
 const cases = [
@@ -29,7 +31,7 @@ const cases = [
     { kind: 'Asisten', identity: 'Asisten B (AST-02)' }
   ], 'inti'),
   makeCase('SIM-004', 'Ditindaklanjuti', 'Dugaan suap atau imbalan', [
-    { kind: 'Anggota Divisi Inti', identity: 'Koordinator Demo' }
+    { kind: 'Asisten', identity: demoCoreAssistant.name }
   ], 'pembina')
 ];
 cases[1].code = trackingExample;
@@ -39,14 +41,19 @@ cases[1].messages.push({ author: 'Divisi Inti', text: 'Mohon tambahkan sesi prak
 
 function makeCase(id, status, category, people, assigned = null) {
   const report = {
-    ...newDraft(), type: 'Praktikan', lab: 'Laboratorium Demo', date: '2026-12-01',
-    location: 'Ruang praktikum demo, sesi pagi', category, parties: people,
+    ...newDraft(), type: 'Praktikan', date: '2026-12-01',
+    location: 'Ruang praktikum demo, sesi pagi', category, parties: people, files: ['bukti-simulasi.png'],
     story: 'Dalam simulasi ini, pelapor mengetahui dugaan pelanggaran terkait hasil praktikum.',
     explanation: 'Jadwal sesi dapat diperiksa untuk meminta klarifikasi.',
     id, status, assigned, messages: [], notes: [], history: ['Diterima']
   };
   if (status !== 'Diterima') report.history.push(status);
   return report;
+}
+
+function needsEscalation(report) {
+  const identifiers = [demoCoreAssistant.name, demoCoreAssistant.code, `${demoCoreAssistant.name} (${demoCoreAssistant.code})`].map(value => value.toLowerCase());
+  return report.parties.some(person => person.kind === 'Asisten' && identifiers.includes(person.identity.trim().toLowerCase()));
 }
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -107,23 +114,20 @@ function show(focus = true) {
 
 function beranda() {
   return `<div class="container home">
-    <p class="demo-note">Demonstrasi untuk laboratorium · Gunakan data contoh</p>
     <div class="home-grid hero">
-      <section><h1>Laporkan dugaan pelanggaran integritas praktikum.</h1>
+      <section><h1>Laporkan dugaan pelanggaran dalam praktikum laboratorium</h1>
       <p class="intro">Untuk praktikan dan asisten laboratorium. Ceritakan kejadian yang Anda ketahui. Identitas pelapor boleh dikosongkan.</p>
       <div class="actions">${link('Buat laporan', 'lapor')}${link('Baca panduan', 'panduan', 'secondary')}</div></section>
       <section class="panel track-card"><h2>Sudah mengirim laporan?</h2>
-        <p class="muted">Gunakan kode rahasia untuk melihat status atau menjawab pertanyaan petugas.</p>
+        <p class="muted">Gunakan kode pelacakan untuk melihat status atau menjawab pertanyaan petugas.</p>
         ${link('Lacak laporan', 'lacak')}<p class="hint">Tidak perlu membuat akun pelapor.</p>
       </section>
     </div>
     <div class="home-grid preparation">
-      <section><h2>Siapkan informasi kejadian</h2><ul><li>Lab, tanggal, dan konteks praktikum.</li><li>Pihak yang diduga terlibat, jika diketahui.</li><li>Kronologi dan informasi pendukung yang dapat diperiksa.</li></ul>
-      <p class="hint"><strong>Gambar bukti opsional.</strong> Jelaskan kaitannya dengan kejadian.</p></section>
+      <section><h2>Siapkan informasi kejadian</h2><ul><li>Tanggal, lokasi, dan konteks praktikum.</li><li>Pihak yang diduga terlibat, jika diketahui.</li><li>Kronologi dan gambar bukti.</li></ul>
+      <p class="hint"><strong>Sertakan minimal satu gambar bukti.</strong> Jelaskan kaitannya dengan kejadian.</p></section>
       <section><h2>Setelah laporan dikirim</h2><ol><li>Simpan kode rahasia laporan.</li><li>Admin memeriksa kelengkapan.</li><li>Jawab jika petugas meminta informasi tambahan.</li><li>Pantau status hingga hasil penanganan.</li></ol></section>
     </div>
-    <section class="notice"><h2>Bagian dari usulan Program SAKSI</h2>
-      <p>Proyek Kelompok 5 untuk mendemonstrasikan kanal pelaporan kepada laboratorium.</p></section>
   </div>`;
 }
 
@@ -132,7 +136,7 @@ function panduan() {
     <section class="panel stack" aria-label="Isi laporan">
       <div><h2>Kejadian yang dapat dilaporkan</h2><p>${categories.join(', ')}.</p></div>
       <div><h2>Cara menulis kronologi</h2><p>Sebutkan apa yang terjadi, siapa yang diduga terlibat, kapan dan di mana. Jelaskan bagaimana Anda mengetahuinya.</p></div>
-      <div><h2>Identitas dan bukti</h2><p>Nama, kelas, dan kode asisten pelapor opsional. Jika melampirkan gambar, jelaskan bagian yang berkaitan dengan kejadian.</p></div>
+      <div><h2>Identitas dan bukti</h2><p>Nama, kelas, dan kode asisten pelapor boleh dikosongkan. Sertakan minimal satu gambar bukti dan jelaskan bagian yang berkaitan dengan kejadian.</p></div>
     </section>
     <aside class="panel dark"><h2>Simpan kode rahasia</h2><p>Kode dipakai untuk melihat status dan menjawab klarifikasi. Simpan sebelum menutup halaman. Kode demo berlaku selama tab ini tetap terbuka.</p>${link('Buat laporan', 'lapor', 'secondary')}</aside>
   </div></div>`;
@@ -141,7 +145,7 @@ function panduan() {
 function reportForm() {
   const titles = ['Buat laporan', 'Ceritakan kejadian', 'Tambahkan informasi pendukung', 'Periksa laporan'];
   const fields = [reporterFields, incidentFields, evidenceFields, reviewFields];
-  return `<div class="content"><p class="demo-note">Demonstrasi · Gunakan data contoh</p><h1>${titles[step]}</h1>
+  return `<div class="content"><h1>${titles[step]}</h1>
   <ol class="steps" aria-label="Langkah formulir">${steps.map((label, index) => `<li ${index === step ? 'aria-current="step"' : index < step ? 'class="done"' : ''}><span>${index + 1}</span>${label}</li>`).join('')}</ol>
   <div class="form-layout">
     <form class="panel" id="report-form">${fields[step]()}<div id="report-error" role="alert" hidden></div>
@@ -154,8 +158,7 @@ function reportForm() {
 
 function reporterFields() {
   return `<h2>Tentang pelapor</h2>
-    ${select('lab', 'Laboratorium (wajib)', ['Laboratorium Demo'], draft.lab)}
-    <fieldset><legend>Anda melapor sebagai (wajib)</legend><div class="two">
+    <fieldset><legend>Anda melapor sebagai</legend><div class="two">
       ${['Praktikan', 'Asisten Laboratorium'].map(type => `<label class="choice"><input type="radio" name="type" value="${type}" required ${draft.type === type ? 'checked' : ''}> ${type}</label>`).join('')}
     </div></fieldset>
     <p class="notice">Kosongkan identitas jika ingin melapor secara anonim.</p>
@@ -189,21 +192,20 @@ function partyFields(person, index) {
 
 function evidenceFields() {
   return `<h2>Bukti pendukung</h2>
-    <div class="field"><label for="evidence">Gambar (opsional)</label>
-      <p class="hint" id="evidence-hint">Pilih gambar contoh JPG, PNG, atau WebP. Demo hanya mencatat nama berkas.</p>
-      <input type="file" id="evidence" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="evidence-hint">
+    <div class="field"><label for="evidence">Gambar bukti (wajib)</label>
+      <p class="hint" id="evidence-hint">Sertakan minimal satu gambar JPG, PNG, atau WebP. Demo mencatat nama berkas di tab ini.</p>
+      <input type="file" id="evidence" accept="image/jpeg,image/png,image/webp" multiple aria-required="true" aria-describedby="evidence-hint report-error">
     </div>
     <ul class="files" aria-label="Lampiran dipilih">${draft.files.map((file, index) =>
       `<li><span>${escape(file)}</span>${action(`Hapus lampiran ${index + 1}`, `delete-file-${index}`, 'secondary')}</li>`).join('')}</ul>
     ${field('explanation', 'Informasi pendukung (wajib)', draft.explanation, {
       type: 'textarea', required: true, max: 1800,
-      help: 'Jika ada gambar, jelaskan hubungannya dengan kejadian. Tanpa gambar, tulis informasi pendukung yang dapat diperiksa.'
+      help: 'Jelaskan apa yang terlihat pada gambar dan kaitannya dengan kejadian.'
     })}`;
 }
 
 function summary(report, includeIdentity = true) {
   const rows = [
-    ['Laboratorium', report.lab],
     ['Jenis pelapor', report.type],
     ...(includeIdentity ? [['Identitas pelapor', [report.name, report.reporterCode].filter(Boolean).join(' · ') || 'Tidak dicantumkan']] : []),
     ['Pihak yang dilaporkan', report.parties.map(person => `${person.kind}: ${person.identity}${person.unknown ? ' (identitas belum diketahui)' : ''}`).join('\n')],
@@ -262,7 +264,7 @@ function unavailable(message, page, label) {
 
 function trackDetail() {
   if (!tracked) return unavailable('Masukkan kode untuk membuka laporan.', 'lacak', 'Lacak laporan');
-  return `<div class="content"><p class="demo-note">${escape(tracked.lab)} · Data simulasi</p><h1>Perkembangan laporan</h1>
+  return `<div class="content"><p class="demo-note">Data simulasi</p><h1>Perkembangan laporan</h1>
     <p>${badge(tracked.status)}</p>
     <div class="case-layout"><section class="panel stack"><h2>Pesan dari petugas</h2>${thread(tracked)}
       ${tracked.status === 'Perlu informasi' ? `<form id="reply-form">${field('reply', 'Keterangan tambahan (wajib)', '', { type: 'textarea', required: true, max: 1600 })}<div><button class="button">Kirim jawaban</button></div></form>` : ''}
@@ -275,10 +277,17 @@ function trackDetail() {
 function staffEntry() {
   return `<div class="content"><div class="form-layout">
     <section class="panel dark"><h2>Penanganan laporan</h2><p>Administrator memeriksa kelengkapan, Divisi Inti menindaklanjuti, dan dosen pembina menangani eskalasi.</p></section>
-    <section class="panel"><h1>Portal petugas</h1><p>Pilih peran untuk mencoba portal dengan akun simulasi.</p>
-      <form id="staff-form"><fieldset><legend>Peran petugas (wajib)</legend><div class="form-fields">
-      ${Object.entries(roles).map(([key, role]) => `<label class="choice"><input type="radio" name="role" value="${key}" required> ${role}</label>`).join('')}
-      </div></fieldset><div><button class="button">Masuk ke demo</button></div></form>
+    <section class="panel stack"><h1>Masuk ke portal petugas</h1>
+      <form id="staff-form" autocomplete="off">
+        ${field('username', 'Username', '', { required: true, max: 40 })}
+        ${field('password', 'Password', '', { type: 'password', required: true, max: 100 })}
+        <p class="error" id="staff-error" role="alert" hidden></p>
+        <div><button class="button">Masuk</button></div>
+      </form>
+      <details><summary>Akun simulasi</summary>
+        <p>Gunakan username sesuai peran dan password <code>${demoPassword}</code>.</p>
+        <ul>${Object.entries(roles).map(([username, role]) => `<li>${role}: <code>${username}</code></li>`).join('')}</ul>
+      </details>
     </section>
   </div></div>`;
 }
@@ -301,7 +310,7 @@ function portal() {
       <p>Laboratorium Demo<br>${roles[staffRole]}</p>
       <nav aria-label="Navigasi petugas">
         <a href="#portal" data-action="queue" ${report ? '' : 'aria-current="page"'}>Antrean laporan</a>
-        <a href="#petugas" data-action="leave">Ganti peran</a>
+        <a href="#petugas" data-action="leave">Keluar</a>
       </nav>
       <p>Akun simulasi</p>
     </aside>
@@ -337,7 +346,7 @@ function queueResults() {
 function caseDetail(report) {
   const closed = Boolean(report.outcome);
   const waiting = report.status === 'Perlu informasi';
-  const escalation = report.parties.some(person => person.kind === 'Anggota Divisi Inti');
+  const escalation = needsEscalation(report);
   return `<div class="actions">${action('Kembali ke antrean', 'queue', 'secondary')}</div>
     <p class="demo-note">Laboratorium Demo · Data simulasi</p><h1>Laporan ${report.id}</h1>
     <p>${badge(report.status)}</p>
@@ -423,7 +432,7 @@ function announce(message) {
 function syncDraft(form) {
   if (!form) return;
   const values = new FormData(form);
-  for (const key of ['lab', 'type', 'name', 'reporterCode', 'date', 'location', 'category', 'story', 'explanation']) {
+  for (const key of ['type', 'name', 'reporterCode', 'date', 'location', 'category', 'story', 'explanation']) {
     if (values.has(key)) draft[key] = String(values.get(key));
   }
   if (step === 1) {
@@ -448,17 +457,34 @@ function textIsValid(control) {
 
 function handleReport(form) {
   syncDraft(form);
+  if (step >= 2 && draft.files.length === 0) {
+    if (step === 3) {
+      step = 2;
+      show();
+    }
+    showEvidenceError('Sertakan minimal satu gambar bukti sebelum melanjutkan.');
+    main.querySelector('#evidence').focus();
+    return;
+  }
   if (step < 3) {
     step += 1;
     show();
     return;
   }
   const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), part => part.toString(16).padStart(2, '0')).join('').toUpperCase();
-  submitted = { ...draft, code: 'DEMO-' + code, id: `SIM-${String(cases.length + 2).padStart(3, '0')}`, status: 'Diterima', assigned: null, messages: [], notes: [], history: ['Diterima'] };
+  submitted = { ...draft, code, id: `SIM-${String(cases.length + 2).padStart(3, '0')}`, status: 'Diterima', assigned: null, messages: [], notes: [], history: ['Diterima'] };
   cases.push(submitted);
   draft = newDraft();
   step = 0;
   go('diterima');
+}
+
+function showEvidenceError(message) {
+  const error = main.querySelector('#report-error');
+  error.textContent = message;
+  error.className = 'error';
+  error.hidden = false;
+  main.querySelector('#evidence').setAttribute('aria-invalid', 'true');
 }
 
 document.addEventListener('input', event => {
@@ -494,10 +520,7 @@ document.addEventListener('change', event => {
       announce('Lampiran ditambahkan.');
     } else {
       input.value = '';
-      const error = main.querySelector('#report-error');
-      error.textContent = 'Pilih gambar JPG, PNG, atau WebP.';
-      error.className = 'error';
-      error.hidden = false;
+      showEvidenceError('Pilih gambar JPG, PNG, atau WebP.');
     }
   }
 });
@@ -510,7 +533,7 @@ document.addEventListener('submit', event => {
   const data = new FormData(form);
   if (form.id === 'report-form') handleReport(form);
   if (form.id === 'tracking-form') {
-    const code = String(data.get('tracking-code')).trim().toUpperCase();
+    const code = String(data.get('tracking-code')).trim().toUpperCase().replace(/^DEMO-/, '');
     tracked = cases.find(report => report.code && report.code === code);
     if (tracked) go('laporan');
     else {
@@ -527,9 +550,15 @@ document.addEventListener('submit', event => {
     show();
   }
   if (form.id === 'staff-form') {
-    const role = data.get('role');
-    if (!Object.hasOwn(roles, role)) return;
-    staffRole = role;
+    const username = String(data.get('username')).trim().toLowerCase();
+    if (!Object.hasOwn(roles, username) || data.get('password') !== demoPassword) {
+      const error = form.querySelector('#staff-error');
+      error.textContent = 'Username atau password salah. Periksa akun simulasi yang tersedia.';
+      error.hidden = false;
+      form.querySelector('#password').focus();
+      return;
+    }
+    staffRole = username;
     selected = undefined;
     caseFilter = '';
     go('portal');
@@ -585,7 +614,7 @@ document.addEventListener('click', async event => {
     if (!report || staffRole !== 'admin') return;
     if (name === 'verify' && report.status === 'Diterima') changeStatus(report, 'Diverifikasi');
     if (name === 'forward' && report.status === 'Diverifikasi') {
-      const escalate = report.parties.some(person => person.kind === 'Anggota Divisi Inti');
+      const escalate = needsEscalation(report);
       report.assigned = escalate ? 'pembina' : 'inti';
       report.assignee = escalate ? 'Pembina Demo' : 'Koordinator Demo';
       changeStatus(report, 'Ditindaklanjuti');
