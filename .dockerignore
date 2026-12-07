@@ -1,0 +1,9 @@
+.git
+.tools
+node_modules
+.env
+.env.*
+storage/uploads/*
+!storage/uploads/.gitkeep
+*.log
+coverage
