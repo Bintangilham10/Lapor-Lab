@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: kirim, lacak, dan login petugas tersambung ke PostgreSQL.** Gambar bukti tersimpan privat. Isi antrean petugas dan kode contoh masih memakai data simulasi. Penugasan, pembatasan akses per kasus, dan penanganan laporan dari database adalah tahap berikutnya.
+> **Status proyek: pelaporan dan dashboard petugas tersambung ke PostgreSQL.** Petugas dapat memverifikasi, menugaskan, mengalihkan, dan menutup laporan. Kode contoh masih tersedia untuk mencoba simulasi klarifikasi. Pesan dan bukti tambahan untuk laporan tersimpan menyusul.
 
 ## Tujuan dan cakupan
 
@@ -333,7 +333,18 @@ npm run staff:create -- pembina pembina
 
 Argumen pertama adalah username dan argumen kedua adalah peran. Perintah mencetak password acak sekali saat akun dibuat. Setiap password disimpan sebagai hash Argon2id. Akun yang sudah ada dipertahankan. Jalankan `npm run setup:env` pada instalasi lama untuk menambahkan secret sesi, lalu jalankan ulang server agar membaca konfigurasi tersebut.
 
-Setelah masuk, cookie `HttpOnly` mengacu pada sesi di PostgreSQL yang berlaku sampai empat jam. Endpoint sesi membaca ulang peran dan status aktif akun dari database. Antrean dashboard saat ini menampilkan kasus contoh yang terpisah dari laporan yang baru dikirim. Tombol **Gunakan kode contoh** membuka skenario klarifikasi simulasi.
+Setelah masuk, cookie `HttpOnly` mengacu pada sesi di PostgreSQL yang berlaku sampai empat jam. Endpoint sesi membaca ulang peran dan status aktif akun dari database. Antrean dashboard menampilkan laporan tersimpan yang boleh diakses akun tersebut. Tombol **Gunakan kode contoh** hanya membuka skenario klarifikasi simulasi di halaman pelacakan.
+
+Daftarkan nama atau kode yang dipakai dalam praktikum agar laporan dapat dicocokkan dengan akun petugas. Contoh untuk akun lokal Divisi Inti:
+
+```powershell
+npm run staff:alias -- inti AST-03
+npm run staff:alias -- inti "Koordinator Demo"
+```
+
+Username juga diperiksa. Pencocokan memakai teks yang sama tanpa membedakan huruf besar dan kecil atau spasi berulang. Variasi nama perlu didaftarkan. Jika pelapor menandai identitas asisten belum diketahui, kasus masuk antrean pembina untuk pemeriksaan terbatas. Jika terlapor cocok dengan anggota Divisi Inti, kasus masuk langsung ke antrean pembina. Petugas yang cocok dengan terlapor tidak mendapat akses. Kasus yang hanya bisa ditangani pembina menunggu sampai tersedia pembina netral.
+
+Admin membuka laporan biasa, memilih **Mulai verifikasi**, lalu menetapkan penanggung jawab Divisi Inti, mengalihkan ke pembina dengan alasan, atau menutup secara administratif. Pembina dapat memverifikasi dan menugaskan laporan yang masuk langsung ke antreannya. Penanggung jawab Divisi Inti atau pembina mencatat hasil melalui **Selesaikan penanganan**. Alasan pengalihan tercatat di portal petugas. Alasan penutupan dan hasil akhir tampil lewat kode pelacakan.
 
 | Endpoint | Isi permintaan |
 | --- | --- |
@@ -343,6 +354,10 @@ Setelah masuk, cookie `HttpOnly` mengacu pada sesi di PostgreSQL yang berlaku sa
 | `POST /api/staff/login` | JSON `{ username, password }`. Membuka sesi petugas jika akun aktif dan password cocok. |
 | `GET /api/staff/session` | Cookie sesi. Mengembalikan username dan peran akun aktif. |
 | `POST /api/staff/logout` | JSON `{}` dan cookie sesi. Mengakhiri sesi petugas. |
+| `GET /api/staff/reports` | Antrean petugas sesuai peran dan konflik kepentingan. Opsional `status` dan `page`. |
+| `GET /api/staff/reports/:reportId` | Detail laporan, riwayat, tindakan, dan daftar petugas yang dapat ditugaskan. |
+| `GET /api/staff/reports/:reportId/attachments/:attachmentId` | Unduh privat berdasarkan sesi dan akses laporan. |
+| `POST /api/staff/reports/:reportId/actions` | `verify`, `assign`, `escalate`, `close`, atau `resolve`. Penugasan memerlukan `assigneeId`. Eskalasi dan penutupan memerlukan `reason`. |
 
 Kode ada di badan permintaan dan hanya hash kode disimpan di database. Pembatasan permintaan berjalan per IP di memori satu proses Express. Simpan volume PostgreSQL beserta folder bukti saat mencadangkan laporan.
 

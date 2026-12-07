@@ -4,7 +4,6 @@ const menu = document.querySelector('.menu-toggle');
 const categories = ['Dugaan suap atau imbalan', 'Manipulasi presensi', 'Manipulasi nilai', 'Pelanggaran integritas lainnya'];
 const roles = { admin: 'Administrator Lab', inti: 'Divisi Inti', pembina: 'Dosen Pembina' };
 const parties = ['Asisten', 'Praktikan'];
-const demoCoreAssistant = { name: 'Koordinator Demo', code: 'AST-03' };
 const trackingExample = '7Q4M-9R2X-6W8N';
 const categoryKeys = ['bribery', 'attendance', 'grades', 'other'];
 const reportStatuses = {
@@ -28,45 +27,25 @@ let checkingStaffSession = false;
 let staffMessage = '';
 let selected;
 let caseFilter = '';
+let queuePage = 1;
+let staffQueue;
+let staffDetail;
+let staffLoading = false;
+let staffViewVersion = 0;
 let activePage;
 
 function newDraft() {
   return { type: '', name: '', reporterCode: '', date: '', approximate: false, location: '', category: '', story: '', explanation: '', confirmed: false, files: [], parties: [{ kind: '', identity: '', unknown: false }] };
 }
 
-const cases = [
-  makeCase('SIM-001', 'Diverifikasi', 'Manipulasi presensi', [
-    { kind: 'Asisten', identity: 'Asisten A (AST-01)' },
-    { kind: 'Praktikan', identity: 'Praktikan B' }
-  ]),
-  makeCase('SIM-002', 'Perlu informasi', 'Dugaan suap atau imbalan', [
-    { kind: 'Asisten', identity: 'Asisten B (AST-02)' }
-  ], 'inti'),
-  makeCase('SIM-004', 'Ditindaklanjuti', 'Dugaan suap atau imbalan', [
-    { kind: 'Asisten', identity: demoCoreAssistant.name }
-  ], 'pembina')
-];
-cases[1].code = trackingExample;
-cases[1].resumeStatus = 'Ditindaklanjuti';
-cases[1].history.unshift('Diverifikasi');
-cases[1].messages.push({ author: 'Divisi Inti', text: 'Mohon tambahkan sesi praktikum dan jelaskan bagaimana Anda mengetahui kejadian tersebut.' });
-
-function makeCase(id, status, category, people, assigned = null) {
-  const report = {
-    ...newDraft(), type: 'Praktikan', date: '2026-12-01',
-    location: 'Ruang praktikum demo, sesi pagi', category, parties: people, files: ['bukti-simulasi.png'],
-    story: 'Dalam simulasi ini, pelapor mengetahui dugaan pelanggaran terkait hasil praktikum.',
-    explanation: 'Jadwal sesi dapat diperiksa untuk meminta klarifikasi.',
-    id, status, assigned, messages: [], notes: [], history: ['Diterima']
-  };
-  if (status !== 'Diterima') report.history.push(status);
-  return report;
-}
-
-function needsEscalation(report) {
-  const identifiers = [demoCoreAssistant.name, demoCoreAssistant.code, `${demoCoreAssistant.name} (${demoCoreAssistant.code})`].map(value => value.toLowerCase());
-  return report.parties.some(person => person.kind === 'Asisten' && identifiers.includes(person.identity.trim().toLowerCase()));
-}
+const trackingSample = {
+  ...newDraft(), type: 'Praktikan', date: '2026-12-01', category: categories[0],
+  location: 'Ruang praktikum demo, sesi pagi',
+  parties: [{ kind: 'Asisten', identity: 'Asisten B (AST-02)' }], files: ['bukti-simulasi.png'],
+  story: 'Contoh pelaporan dugaan pelanggaran praktikum.', explanation: 'Jadwal sesi dapat diperiksa.',
+  status: 'Perlu informasi', history: ['Diterima', 'Diverifikasi', 'Ditindaklanjuti', 'Perlu informasi'],
+  messages: [{ author: 'Divisi Inti', text: 'Mohon tambahkan sesi praktikum dan jelaskan bagaimana Anda mengetahui kejadian tersebut.' }],
+};
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -328,33 +307,21 @@ function staffEntry() {
   </div></div>`;
 }
 
-function visibleCases() {
-  return cases.filter(report => {
-    if (staffRole === 'admin') {
-      return !report.assigned || report.assigned === 'admin';
-    }
-    return report.assigned === staffRole;
-  });
-}
-
 function portal() {
   if (!staffRole || checkingStaffSession) return staffEntry();
-  const report = visibleCases().find(item => item.id === selected);
   return `<div class="portal">
     <aside class="portal-sidebar">
       <a href="#beranda" class="brand">LaporLab</a>
       <p>${escape(staffUsername)}<br>${roles[staffRole]}</p>
       <nav aria-label="Navigasi petugas">
-        <a href="#portal" data-action="queue" ${report ? '' : 'aria-current="page"'}>Antrean laporan</a>
+        <a href="#portal" data-action="queue" ${selected ? '' : 'aria-current="page"'}>Antrean laporan</a>
         <a href="#petugas" data-action="leave">Keluar</a>
       </nav>
-      <p>Kasus simulasi</p>
     </aside>
     <div class="portal-main">
-      <div class="back-nav">${report ? action('Kembali ke antrean', 'queue', 'secondary') : link('Kembali ke beranda', 'beranda', 'secondary')}</div>
+      <div class="back-nav">${selected ? action('Kembali ke antrean', 'queue', 'secondary') : link('Kembali ke beranda', 'beranda', 'secondary')}</div>
       ${staffMessage ? `<p class="error" role="alert">${escape(staffMessage)}</p>` : ''}
-      <p class="hint">Antrean ini menampilkan kasus simulasi.</p>
-      ${report ? caseDetail(report) : queue()}
+      ${selected ? staffDetail ? caseDetail(staffDetail) : `<h1>Detail laporan</h1>${staffLoading ? '<p role="status">Memuat laporan…</p>' : action('Coba lagi', 'reload-staff', 'secondary')}` : queue()}
     </div>
   </div>`;
 }
@@ -369,49 +336,66 @@ function queue() {
     <p class="demo-note">Laboratorium Demo · ${roles[staffRole]}</p>
     <p class="notice">${descriptions[staffRole]}</p>
     <section class="panel stack"><h2>Laporan yang dapat diakses</h2>
-      ${select('case-filter', 'Saring berdasarkan status', ['Diterima', 'Diverifikasi', 'Perlu informasi', 'Ditindaklanjuti', 'Selesai', 'Ditutup tanpa tindak lanjut'], caseFilter, false)}
+      <div class="field"><label for="case-filter">Saring berdasarkan status</label><div class="select"><select id="case-filter">
+        <option value="">Semua status</option>${Object.entries(reportStatuses).map(([key, label]) =>
+          `<option value="${key}" ${key === caseFilter ? 'selected' : ''}>${label}</option>`).join('')}
+      </select></div></div>
       <div id="queue-results" aria-live="polite">${queueResults()}</div>
     </section>`;
 }
 
 function queueResults() {
-  const reports = visibleCases().filter(report => !caseFilter || report.status === caseFilter);
+  if (staffLoading) return '<p role="status">Memuat antrean…</p>';
+  if (!staffQueue) return action('Coba lagi', 'reload-staff', 'secondary');
+  const { reports, page, hasNext } = staffQueue;
+  const pagination = page > 1 || hasNext ? `<div class="actions" aria-label="Halaman antrean">
+    ${page > 1 ? action('Halaman sebelumnya', 'queue-prev', 'secondary') : ''}
+    <span>Halaman ${page}</span>${hasNext ? action('Halaman berikutnya', 'queue-next', 'secondary') : ''}</div>` : '';
+  if (!reports.length && page > 1) return `<p class="muted">Halaman ini kosong.</p>${pagination}`;
   if (!reports.length) return `<p class="muted">${caseFilter ? 'Tidak ada laporan yang cocok dengan filter ini.' : 'Belum ada laporan dalam antrean ini.'}</p>`;
   return `<ul class="queue">${reports.map(report => `<li>
-    <div><small class="muted">${report.id}</small><strong>${escape(report.category)}</strong></div>
-    ${badge(report.status)}<span class="hint">${escape(report.assignee || 'Belum ditugaskan')}</span>
-    <button type="button" class="button secondary" data-action="open-${report.id}" aria-label="Buka laporan ${report.id}">Buka laporan</button>
-  </li>`).join('')}</ul>`;
+    <div><small class="muted">${escape(formatDate(report.date))}</small><strong>${escape(categories[categoryKeys.indexOf(report.category)])}</strong></div>
+    ${badge(reportStatuses[report.status])}<span class="hint">${escape(report.assignee || 'Belum ditugaskan')}</span>
+    <button type="button" class="button secondary" data-action="open-${escape(report.id)}" aria-label="Buka laporan ${escape(report.id.slice(0, 8))}">Buka laporan</button>
+  </li>`).join('')}</ul>${pagination}`;
 }
 
 function caseDetail(report) {
-  const closed = Boolean(report.outcome);
-  const waiting = report.status === 'Perlu informasi';
-  const escalation = needsEscalation(report);
-  return `<p class="demo-note">Laboratorium Demo · Data simulasi</p><h1>Laporan ${report.id}</h1>
-    <p>${badge(report.status)}</p>
-    ${escalation ? '<p class="notice warning">Pihak terlapor mencakup anggota Divisi Inti. Penanganan dialihkan ke dosen pembina setelah pemeriksaan awal.</p>' : ''}
+  const details = { ...report,
+    type: report.reporterKind === 'assistant' ? 'Asisten Laboratorium' : 'Praktikan',
+    name: report.reporterName, reporterCode: report.reporterClass || report.reporterAssistantCode,
+    category: categories[categoryKeys.indexOf(report.category)],
+    parties: report.parties.map(party => ({ kind: party.kind === 'assistant' ? 'Asisten' : 'Praktikan', identity: party.identification, unknown: party.unknown })),
+    files: report.files.map(file => file.filename),
+  };
+  return `<h1>Laporan ${escape(report.id.slice(0, 8))}</h1><p>${badge(reportStatuses[report.status])}</p>
     <div class="case-layout">
-      <section class="panel stack"><h2>Kronologi dan bukti</h2>${summary(report, false)}
-      <h2>Pesan untuk pelapor</h2>${thread(report)}
-      <h2>Catatan internal</h2>
-      ${report.notes.length ? report.notes.map(note => `<p class="message">${escape(note)}</p>`).join('') : '<p class="muted">Belum ada catatan internal.</p>'}
-      ${closed ? `<h2>Hasil penanganan</h2><p class="message">${escape(report.outcome)}</p>` : ''}</section>
+      <section class="panel stack"><h2>Kronologi dan bukti</h2>${summary(details)}
+      <h2>Unduh gambar bukti</h2><ul class="files">${report.files.map((file, index) =>
+        `<li><span>${escape(file.filename)}</span>${action('Unduh gambar', `staff-file-${index}`, 'secondary')}</li>`).join('')}</ul>
+      <h2>Riwayat status</h2><ol>${report.history.map(event => `<li>${escape(reportStatuses[event.status])} · ${escape(formatDate(event.changedAt))}</li>`).join('')}</ol>
+      <h2>Tindakan tercatat</h2>${report.activity.length ? `<ol>${report.activity.map(event =>
+        `<li>${staffActionText[event.action]} · ${escape(event.actor)}${event.assignee ? ` menugaskan ${escape(event.assignee)}` : ''}${event.reason ? `<p>${escape(event.reason)}</p>` : ''}</li>`).join('')}</ol>` : '<p>Belum ada tindakan petugas.</p>'}
+      ${report.outcome ? `<h2>Hasil penanganan</h2><p class="message">${escape(report.outcome)}</p>` : ''}</section>
       <aside class="panel stack"><h2>Tindakan petugas</h2>
         <p class="hint">Penanggung jawab utama<br><strong>${escape(report.assignee || 'Belum ditugaskan')}</strong></p>
-        ${closed ? '<p class="muted">Penanganan laporan ini sudah ditutup.</p>' : staffActions(report, waiting, escalation)}
+        ${staffActions(report)}
       </aside>
     </div>`;
 }
 
-function staffActions(report, waiting, escalation) {
-  return `<div class="form-fields">
-    ${staffRole === 'admin' && report.status === 'Diterima' ? action('Mulai verifikasi', 'verify') : ''}
-    ${waiting ? '<p class="notice warning">Menunggu jawaban pelapor.</p>' : action('Minta informasi', 'ask', 'secondary')}
-    ${staffRole === 'admin' && report.status === 'Diverifikasi' ? action(escalation ? 'Teruskan ke pembina' : 'Teruskan ke Divisi Inti', 'forward') : ''}
-    ${staffRole !== 'admin' ? action('Catat tindak lanjut', 'note', 'secondary') : ''}
-    ${staffRole === 'admin' ? action('Tutup administratif', 'close-case', 'danger') : waiting ? '' : action('Selesaikan penanganan', 'resolve')}
-  </div>`;
+const staffActionText = {
+  verify: 'Mulai verifikasi', assign: 'Tetapkan penanggung jawab', escalate: 'Alihkan ke dosen pembina',
+  close: 'Tutup administratif', resolve: 'Selesaikan penanganan',
+};
+
+function staffActions(report) {
+  if (!report.actions.length) return '<p>Tidak ada tindakan yang tersedia untuk akun ini.</p>';
+  return `<div class="form-fields">${report.actions.map(kind => {
+    if (kind === 'assign' && !report.assignees.length) return '<p>Belum ada penanggung jawab yang dapat ditugaskan.</p>';
+    if (kind === 'escalate' && !report.escalationAssignees.length) return '<p>Belum ada pembina yang dapat menerima pengalihan.</p>';
+    return action(staffActionText[kind], `staff-action-${kind}`, kind === 'close' ? 'danger' : '');
+  }).join('')}</div>`;
 }
 
 function changeStatus(report, status) {
@@ -421,49 +405,22 @@ function changeStatus(report, status) {
 }
 
 function openStaffDialog(kind) {
-  const report = visibleCases().find(item => item.id === selected);
-  if (!report || report.outcome) return;
-  const descriptions = {
-    ask: ['Minta informasi', 'Pertanyaan ini dapat dibaca pelapor.', 'Kirim pertanyaan'],
-    note: ['Catat tindak lanjut', 'Catatan ini hanya untuk tampilan petugas dalam demo.', 'Simpan catatan'],
-    'close-case': ['Tutup administratif', 'Jelaskan alasan penutupan, misalnya duplikat atau di luar lingkup. Pelapor dapat membacanya.', 'Tutup laporan'],
-    resolve: ['Selesaikan penanganan', 'Tulis hasil yang dapat dibaca pelapor.', 'Simpan hasil']
-  };
-  const [title, help, submit] = descriptions[kind];
+  if (!staffDetail?.actions.includes(kind) || main.querySelector('dialog')) return;
+  const candidates = kind === 'escalate' ? staffDetail.escalationAssignees : staffDetail.assignees;
+  const assigning = kind === 'assign' || kind === 'escalate';
+  const label = { escalate: 'Alasan pengalihan (internal)', close: 'Alasan yang dapat dibaca pelapor', resolve: 'Hasil yang dapat dibaca pelapor' }[kind];
   main.insertAdjacentHTML('beforeend', `<dialog aria-labelledby="dialog-title"><form id="staff-action-form" data-kind="${kind}">
-      <h2 id="dialog-title">${title}</h2><p>${help}</p>
-      ${field('staff-text', 'Keterangan (wajib)', '', { type: 'textarea', required: true, max: 1600 })}
-      <div class="actions">${action('Batal', 'cancel-dialog', 'secondary')}<button class="button">${submit}</button></div>
+      <h2 id="dialog-title">${staffActionText[kind]}</h2>
+      ${assigning ? `<div class="field"><label for="staff-assignee">Penanggung jawab</label><div class="select"><select id="staff-assignee" name="assigneeId" required><option value="">Pilih petugas</option>${candidates.map(person => `<option value="${escape(person.id)}">${escape(person.username)}</option>`).join('')}</select></div></div>` : ''}
+      ${label ? field('reason', label, '', { type: 'textarea', required: true, max: 1600 }) : ''}
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">${action('Batal', 'cancel-dialog', 'secondary')}<button class="button">Simpan tindakan</button></div>
     </form></dialog>`);
   const dialog = main.querySelector('dialog');
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.showModal();
 }
 
-function saveStaffAction(form, data) {
-  const report = visibleCases().find(item => item.id === selected);
-  const value = String(data.get('staff-text')).trim();
-  if (!report || report.outcome || !value) return;
-  switch (form.dataset.kind) {
-    case 'ask':
-      report.resumeStatus = report.status;
-      report.messages.push({ author: roles[staffRole], text: value });
-      changeStatus(report, 'Perlu informasi');
-      break;
-    case 'note':
-      report.notes.push(value);
-      report.assignee ||= staffRole === 'pembina' ? 'Pembina Demo' : 'Koordinator Demo';
-      break;
-    case 'close-case':
-    case 'resolve':
-      report.outcome = value;
-      changeStatus(report, form.dataset.kind === 'resolve' ? 'Selesai' : 'Ditutup tanpa tindak lanjut');
-      break;
-  }
-  form.closest('dialog').close();
-  announce('Tindakan disimpan di demo.');
-  show();
-}
 
 function announce(message) {
   announcement.textContent = message;
@@ -516,6 +473,104 @@ function postJson(path, data) {
   return fetchApi(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 }
 
+function clearStaffReports() {
+  staffViewVersion += 1;
+  staffQueue = undefined;
+  staffDetail = undefined;
+  selected = undefined;
+  caseFilter = '';
+  queuePage = 1;
+  staffLoading = false;
+}
+
+async function loadStaffReports(reportId, { focus = true, restoreFilter = false } = {}) {
+  if (activePage !== 'portal' || !staffRole) return;
+  const current = ++staffViewVersion;
+  selected = reportId;
+  staffLoading = true;
+  staffMessage = '';
+  staffDetail = undefined;
+  staffQueue = undefined;
+  show(false);
+
+  const params = new URLSearchParams({ page: queuePage });
+  if (caseFilter) params.set('status', caseFilter);
+  const path = reportId ? `api/staff/reports/${encodeURIComponent(reportId)}` : `api/staff/reports?${params}`;
+  try {
+    const data = await (await fetchApi(path)).json();
+    if (current !== staffViewVersion) return;
+    if (reportId) staffDetail = data;
+    else staffQueue = data;
+  } catch (error) {
+    if (current !== staffViewVersion) return;
+    if (error.status === 401) {
+      staffRole = undefined;
+      staffUsername = undefined;
+      clearStaffReports();
+      go('petugas');
+      return;
+    }
+    staffMessage = error.message;
+  } finally {
+    if (current === staffViewVersion) {
+      staffLoading = false;
+      if (activePage === 'portal') {
+        show(focus);
+        if (restoreFilter) main.querySelector('#case-filter')?.focus();
+      }
+    }
+  }
+}
+
+async function sendStaffAction(control, payload, feedback) {
+  if (control.disabled || !staffDetail) return;
+  const reportId = staffDetail.id;
+  control.disabled = true;
+  if (feedback) feedback.hidden = true;
+  try {
+    await postJson(`api/staff/reports/${encodeURIComponent(reportId)}/actions`, payload);
+    main.querySelector('dialog')?.close();
+    announce('Tindakan disimpan.');
+    if (activePage !== 'portal' || selected !== reportId) return;
+    const transfers = payload.action === 'escalate' || (payload.action === 'assign' && staffRole === 'admin');
+    await loadStaffReports(transfers ? undefined : reportId);
+  } catch (error) {
+    if (error.status === 401) {
+      staffRole = undefined;
+      staffUsername = undefined;
+      clearStaffReports();
+      go('petugas');
+    } else if (feedback?.isConnected) {
+      feedback.textContent = error.message;
+      feedback.hidden = false;
+    } else if (activePage === 'portal' && selected === reportId) {
+      staffMessage = error.message;
+      show(false);
+    }
+  } finally {
+    control.disabled = false;
+  }
+}
+
+async function downloadStaffEvidence(control, file) {
+  if (!file || !staffDetail || control.disabled) return;
+  const reportId = staffDetail.id;
+  control.disabled = true;
+  try {
+    const response = await fetchApi(`api/staff/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(file.id)}`);
+    downloadFile(await response.blob(), file.filename);
+    announce('Gambar bukti siap diunduh.');
+  } catch (error) {
+    if (activePage === 'portal' && selected === reportId) {
+      staffMessage = error.message;
+      show(false);
+    }
+  } finally {
+    control.disabled = false;
+    if (control.isConnected) control.focus();
+  }
+}
+
 async function restoreStaffSession() {
   if (checkingStaffSession) {
     show(false);
@@ -531,13 +586,13 @@ async function restoreStaffSession() {
   } catch (error) {
     staffRole = undefined;
     staffUsername = undefined;
-    selected = undefined;
-    caseFilter = '';
+    clearStaffReports();
     if (error.status !== 401) staffMessage = error.message;
   } finally {
     checkingStaffSession = false;
   }
   if (staffRole && activePage === 'petugas') go('portal');
+  else if (staffRole && activePage === 'portal') void loadStaffReports(selected);
   else if (['petugas', 'portal'].includes(activePage)) show();
   else document.querySelector('#staff-nav-link').href = staffRole ? '#portal' : '#petugas';
 }
@@ -557,9 +612,9 @@ async function loginStaff(form, data) {
     staffRole = account.role;
     staffUsername = account.username;
     staffMessage = '';
-    selected = undefined;
-    caseFilter = '';
-    if (['petugas', 'portal'].includes(activePage)) go('portal');
+    clearStaffReports();
+    if (activePage === 'portal') void loadStaffReports();
+    else if (activePage === 'petugas') go('portal');
     else document.querySelector('#staff-nav-link').href = '#portal';
   } catch (error) {
     feedback.textContent = error.message;
@@ -581,7 +636,7 @@ async function logoutStaff(control) {
     staffRole = undefined;
     staffUsername = undefined;
     staffMessage = '';
-    selected = undefined;
+    clearStaffReports();
     go('petugas');
   } catch (error) {
     staffMessage = error.message;
@@ -649,7 +704,7 @@ function showEvidenceError(message) {
 async function handleTracking(form, data) {
   const code = (data.get('tracking-code') ?? submitted?.code ?? '').trim().toUpperCase().replace(/^DEMO-/, '');
   if (code === trackingExample) {
-    tracked = cases.find(report => report.code === code);
+    tracked = trackingSample;
     trackedCode = undefined;
     go('laporan');
     return;
@@ -712,7 +767,8 @@ document.addEventListener('change', event => {
   const input = event.target;
   if (input.id === 'case-filter') {
     caseFilter = input.value;
-    main.querySelector('#queue-results').innerHTML = queueResults();
+    queuePage = 1;
+    void loadStaffReports(undefined, { focus: false, restoreFilter: true });
     return;
   }
   if (input.form?.id !== 'report-form') return;
@@ -753,12 +809,13 @@ document.addEventListener('submit', event => {
   if (form.id === 'tracking-form') void handleTracking(form, data);
   if (form.id === 'reply-form' && !trackedCode && tracked?.status === 'Perlu informasi') {
     tracked.messages.push({ author: 'Pelapor', text: String(data.get('reply')).trim() });
-    changeStatus(tracked, tracked.resumeStatus || 'Diverifikasi');
+    changeStatus(tracked, 'Ditindaklanjuti');
     announce('Jawaban diterima di demo.');
     show();
   }
   if (form.id === 'staff-form') void loginStaff(form, data);
-  if (form.id === 'staff-action-form') saveStaffAction(form, data);
+  if (form.id === 'staff-action-form') void sendStaffAction(form.querySelector('button:not([type])'),
+    { action: form.dataset.kind, ...Object.fromEntries(data) }, form.querySelector('[role="alert"]'));
 });
 
 document.addEventListener('click', async event => {
@@ -800,24 +857,20 @@ document.addEventListener('click', async event => {
   if (name === 'download') {
     downloadFile(new Blob([`LaporLab\n${submitted.code}\nSimpan kode ini dan jangan bagikan.\n`], { type: 'text/plain' }), 'laporlab-kode.txt');
   }
-  if (name === 'queue') { selected = undefined; go('portal'); }
+  if (name === 'queue') await loadStaffReports();
+  if (name === 'reload-staff') await loadStaffReports(selected);
+  if (name === 'queue-next' || name === 'queue-prev') {
+    queuePage += name === 'queue-next' ? 1 : -1;
+    await loadStaffReports();
+  }
   if (name === 'leave') await logoutStaff(control);
-  if (name.startsWith('open-')) { selected = name.slice(5); show(); }
-  if (name === 'cancel-dialog') main.querySelector('dialog').close();
-  if (['ask', 'note', 'close-case', 'resolve'].includes(name)) openStaffDialog(name);
-  if (name === 'verify' || name === 'forward') {
-    const report = visibleCases().find(item => item.id === selected);
-    if (!report || staffRole !== 'admin') return;
-    if (name === 'verify' && report.status === 'Diterima') changeStatus(report, 'Diverifikasi');
-    if (name === 'forward' && report.status === 'Diverifikasi') {
-      const escalate = needsEscalation(report);
-      report.assigned = escalate ? 'pembina' : 'inti';
-      report.assignee = escalate ? 'Pembina Demo' : 'Koordinator Demo';
-      changeStatus(report, 'Ditindaklanjuti');
-      selected = undefined;
-      announce(escalate ? 'Laporan diteruskan ke pembina.' : 'Laporan diteruskan ke Divisi Inti.');
-    }
-    show();
+  if (name.startsWith('open-')) await loadStaffReports(name.slice(5));
+  if (name === 'cancel-dialog') main.querySelector('dialog')?.close();
+  if (name.startsWith('staff-file-')) await downloadStaffEvidence(control, staffDetail?.files[Number(name.slice(11))]);
+  if (name.startsWith('staff-action-')) {
+    const kind = name.slice('staff-action-'.length);
+    if (kind === 'verify') await sendStaffAction(control, { action: kind });
+    else openStaffDialog(kind);
   }
 });
 
