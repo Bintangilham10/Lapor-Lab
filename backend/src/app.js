@@ -11,6 +11,18 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'LaporLab', stage: 'scaffold' });
 });
 
+const animationAssets = {
+  'gsap.js': 'gsap/dist/gsap.min.js',
+  'scroll-trigger.js': 'gsap/dist/ScrollTrigger.min.js',
+  'motion.js': 'motion/dist/motion.js',
+  'lenis.js': 'lenis/dist/lenis.min.js',
+  'lenis.css': 'lenis/dist/lenis.css',
+};
+for (const [name, source] of Object.entries(animationAssets)) {
+  const path = fileURLToPath(new URL(`../../node_modules/${source}`, import.meta.url));
+  app.get(`/assets/vendor/${name}`, (req, res) => res.sendFile(path));
+}
+
 app.use(express.static(fileURLToPath(new URL('../../frontend/', import.meta.url))));
 app.use((req, res) => res.status(404).json({ message: 'Halaman atau endpoint tidak ditemukan.' }));
 app.use((error, req, res, next) => {

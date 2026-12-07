@@ -103,6 +103,7 @@ function show(focus = true) {
     if (item.hasAttribute('data-current')) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
+  window.laporLabAnimations?.reset();
   main.innerHTML = views[activePage]();
   const title = main.querySelector('h1');
   document.title = title ? `LaporLab | ${title.textContent}` : 'LaporLab';
@@ -111,6 +112,7 @@ function show(focus = true) {
     title.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
+  window.laporLabAnimations?.render(activePage, main);
 }
 
 function beranda() {

@@ -219,6 +219,7 @@ Laporan bukan postingan publik. Jika statistik ditambahkan, gunakan rekap tanpa 
 | Bagian | Teknologi |
 | --- | --- |
 | Frontend | HTML, CSS, JavaScript tanpa framework frontend |
+| Animasi frontend | GSAP ScrollTrigger untuk bagian panduan di beranda, Motion untuk konfirmasi kode, dan Lenis untuk roda scroll desktop |
 | Backend | Node.js + Express |
 | Database | PostgreSQL |
 | Bukti gambar | Penyimpanan berkas privat; database menyimpan metadata dan keterkaitannya dengan laporan |
@@ -306,6 +307,8 @@ Rancangan UI/UX tersedia dalam [galeri 30 artboard](docs/design/index.html), [pa
 ## Menjalankan proyek
 
 Prasyarat: Node.js 24 LTS, npm, dan Docker Desktop dengan Linux containers untuk PostgreSQL lokal. HTML, CSS, dan JavaScript berjalan langsung tanpa proses build frontend.
+
+Jalankan melalui Express untuk melihat animasi. Express menyajikan pustaka dari paket npm lokal. Saat halaman dibuka langsung sebagai file HTML atau pengaturan kurangi gerakan aktif, halaman tetap memakai scroll bawaan browser.
 
 ```powershell
 npm ci

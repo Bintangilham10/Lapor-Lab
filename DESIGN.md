@@ -21,7 +21,7 @@ Reading this as: portal pelaporan praktikum untuk praktikan, asisten, dan petuga
 | Jarak antarbagian lebih besar dari jarak label-input | Menunjukkan hubungan antar informasi dalam formulir |
 | Tombol mobile setidaknya 44 × 44 px | Tindakan tidak menjadi teks kecil yang sulit disentuh |
 | Bahasa faktual, bukan slogan keberanian | Pelapor tidak perlu diyakinkan dengan janji yang belum dibuktikan |
-| Tanpa animasi dekoratif | Fokus pada penulisan dan pembacaan laporan; motion 1 hanya feedback pada implementasi |
+| Gerakan singkat dan terbatas | Scroll memperjelas peralihan ke panduan beranda. Kode pelacakan bergerak singkat setelah laporan diterima. Formulir tetap statis dan pengaturan kurangi gerakan dihormati. |
 
 Motif produk adalah catatan kasus: lab, pihak terkait, kronologi, status, lalu tindakan. Struktur ini berulang dalam formulir, pelacakan, dan portal petugas. Tidak menggunakan ilustrasi baru, foto orang, testimoni, atau klaim keamanan.
 
