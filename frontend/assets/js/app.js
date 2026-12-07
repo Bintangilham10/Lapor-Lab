@@ -97,6 +97,7 @@ function show(focus = true) {
   const inPortal = activePage === 'portal' && Boolean(staffRole);
   document.querySelector('#site-header').hidden = inPortal;
   document.querySelector('#site-footer').hidden = inPortal;
+  document.querySelector('#staff-nav-link').href = staffRole ? '#portal' : '#petugas';
   for (const item of document.querySelectorAll('.topbar nav a')) {
     item.toggleAttribute('data-current', item.hash === `#${activePage}`);
     if (item.hasAttribute('data-current')) item.setAttribute('aria-current', 'page');
@@ -275,7 +276,7 @@ function trackDetail() {
 }
 
 function staffEntry() {
-  return `<div class="content"><div class="form-layout">
+  return `<div class="content"><div class="back-nav">${link('Kembali ke beranda', 'beranda', 'secondary')}</div><div class="form-layout">
     <section class="panel dark"><h2>Penanganan laporan</h2><p>Administrator memeriksa kelengkapan, Divisi Inti menindaklanjuti, dan dosen pembina menangani eskalasi.</p></section>
     <section class="panel stack"><h1>Masuk ke portal petugas</h1>
       <form id="staff-form" autocomplete="off">
@@ -314,7 +315,10 @@ function portal() {
       </nav>
       <p>Akun simulasi</p>
     </aside>
-    <div class="portal-main">${report ? caseDetail(report) : queue()}</div>
+    <div class="portal-main">
+      <div class="back-nav">${report ? action('Kembali ke antrean', 'queue', 'secondary') : link('Kembali ke beranda', 'beranda', 'secondary')}</div>
+      ${report ? caseDetail(report) : queue()}
+    </div>
   </div>`;
 }
 
@@ -347,8 +351,7 @@ function caseDetail(report) {
   const closed = Boolean(report.outcome);
   const waiting = report.status === 'Perlu informasi';
   const escalation = needsEscalation(report);
-  return `<div class="actions">${action('Kembali ke antrean', 'queue', 'secondary')}</div>
-    <p class="demo-note">Laboratorium Demo · Data simulasi</p><h1>Laporan ${report.id}</h1>
+  return `<p class="demo-note">Laboratorium Demo · Data simulasi</p><h1>Laporan ${report.id}</h1>
     <p>${badge(report.status)}</p>
     ${escalation ? '<p class="notice warning">Pihak terlapor mencakup anggota Divisi Inti. Penanganan dialihkan ke dosen pembina setelah pemeriksaan awal.</p>' : ''}
     <div class="case-layout">

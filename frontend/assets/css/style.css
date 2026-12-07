@@ -129,7 +129,7 @@ input[type=radio], input[type=checkbox] { accent-color: var(--green); width: 1.1
 .queue .badge { justify-self: start; }
 details > summary { display: list-item; min-height: 44px; padding-block: .6rem; color: var(--green); font-weight: 700; }
 details > summary:hover { text-decoration: underline; }
-.portal-main > .actions:first-child { margin-bottom: 1.25rem; }
+.back-nav { margin-bottom: 1.25rem; }
 dialog { width: min(36rem, 100% - 2rem); max-height: 90vh; color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 1.5rem; }
 dialog::backdrop { background: rgb(23 60 53 / .58); }
 @media (max-width: 900px) {
