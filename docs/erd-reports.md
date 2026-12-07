@@ -1,6 +1,6 @@
 # ERD laporan LaporLab
 
-Skema awal mencakup pengiriman laporan, bukti, dan pelacakan status dalam satu konteks laboratorium. Formulir tidak memerlukan pilihan lab. API, akun petugas, dan pengaturan akses akan ditambahkan pada tahap berikutnya.
+Skema mencakup pengiriman laporan, bukti, dan pelacakan status dalam satu konteks laboratorium. Formulir tidak memerlukan pilihan lab. Akun petugas dan pengaturan akses petugas akan ditambahkan pada tahap berikutnya.
 
 ```mermaid
 erDiagram
@@ -62,9 +62,9 @@ erDiagram
 | `report_attachments` | Setiap gambar memiliki UUID penyimpanan privat, nama asli, tipe media, dan ukuran positif. Tipe yang diterima JPEG, PNG, atau WebP. |
 | `report_status_history` | PostgreSQL mencatat status awal dan setiap perubahan status dalam transaksi yang sama. Urutkan berdasarkan `id` saat membangun linimasa per laporan. |
 
-Diagram menunjukkan kardinalitas yang ditegakkan oleh FK. **API akan mewajibkan minimal satu terlapor dan satu gambar** sebelum menerima laporan. API harus menyimpan laporan, terlapor, dan metadata lampiran dalam satu transaksi. Penulisan berkas privat membutuhkan penanganan terpisah agar kegagalan tidak meninggalkan metadata tanpa gambar atau berkas tanpa laporan.
+Diagram menunjukkan kardinalitas yang ditegakkan oleh FK. **API mewajibkan minimal satu terlapor dan satu gambar** sebelum menerima laporan. API menyimpan laporan, terlapor, dan metadata lampiran dalam satu transaksi. Gambar ditulis sebelum commit, dan kegagalan sebelum commit memicu pembersihan berkas yang sudah ditulis. Jika koneksi putus saat commit, berkas dipertahankan untuk menghindari kehilangan bukti dari transaksi yang mungkin sudah berhasil.
 
-Database menyimpan digest SHA-256 32 byte yang unik pada `tracking_code_hash`. Saat API tersedia, backend akan menghasilkan kode acak dengan generator kriptografis, menyimpan digest dari bentuk kode yang konsisten, dan memberikan kode tanpa awalan kepada pelapor. UUID laporan dan UUID penyimpanan tidak berfungsi sebagai izin akses. Validasi isi gambar dan otorisasi unduhan menjadi tanggung jawab backend.
+Database menyimpan digest SHA-256 32 byte yang unik pada `tracking_code_hash`. Backend menurunkan kode tanpa awalan dari kunci acak browser dan isi laporan sehingga kiriman ulang yang sama menghasilkan kode yang sama. Jenis gambar diperiksa dari batas berkas dan header biner. Untuk mengunduh lampiran, backend memeriksa hubungan ID lampiran dengan hash kode laporan.
 
 | Nilai status | Label di frontend |
 | --- | --- |
