@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: demo frontend.** Beranda, formulir, pelacakan, dan portal petugas sudah bisa dicoba dengan data simulasi. Server Express dan konfigurasi PostgreSQL lokal tersedia. Penyimpanan laporan, autentikasi, dan otorisasi kasus pada backend masih dalam rancangan.
+> **Status proyek: demo frontend dan skema awal PostgreSQL.** Beranda, formulir, pelacakan, dan portal petugas memakai data simulasi. Migrasi tabel laporan sudah tersedia. API kirim–lacak, autentikasi, dan otorisasi kasus masih dalam rancangan.
 
 ## Tujuan dan cakupan
 
@@ -242,6 +242,8 @@ PostgreSQL dipilih karena data saling berhubungan dan membutuhkan konsistensi, m
 
 ## Rancangan data awal
 
+[ERD alur kirim dan lacak](docs/erd-reports.md) mendokumentasikan skema PostgreSQL untuk satu konteks lab: laporan, pihak terlapor, lampiran, dan riwayat status.
+
 Tabel berikut adalah daftar entitas konseptual, **belum ERD atau skema final**.
 
 | Entitas | Fungsi |
@@ -314,6 +316,7 @@ Jalankan melalui Express untuk melihat animasi. Express menyajikan pustaka dari 
 npm ci
 npm run setup:env
 npm run db:up
+npm run db:migrate
 npm run db:check
 npm run dev
 ```
@@ -331,7 +334,7 @@ npm test
 npm run db:down
 ```
 
-Perintah `db:down` menghentikan database tanpa menghapus datanya. Migrasi dan seed akan dibuat setelah ERD disepakati; foldernya saat ini masih kosong.
+Perintah `db:down` menghentikan database tanpa menghapus datanya. `db:migrate` menerapkan skema dan mencatat migrasi yang sudah berjalan. Data simulasi frontend masih berada di memori tab dan belum memakai PostgreSQL.
 
 ### Struktur direktori
 
