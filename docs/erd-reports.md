@@ -79,6 +79,8 @@ Aturan siapa yang boleh mengubah status dan perpindahan status yang diizinkan ak
 
 ## Migrasi lokal
 
+Migrasi `004_report_clarifications.sql` menambahkan `report_messages` untuk permintaan dan jawaban, serta `report_internal_notes` untuk catatan petugas. `report_messages.reply_to_id` menghubungkan satu jawaban dengan satu permintaan pada laporan yang sama. `report_attachments.message_id` menghubungkan gambar tambahan dengan jawaban. Permintaan menyimpan status yang harus dipulihkan setelah ada jawaban.
+
 ```powershell
 npm run db:up
 npm run db:migrate

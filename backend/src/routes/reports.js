@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
-import { mkdir, open, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { z } from 'zod';
 import { pool } from '../config/database.js';
-import { downloadReportFile, reportUploadDirectory as uploads } from '../services/report-files.js';
+import { conversationColumns } from '../services/report-conversation.js';
+import { downloadReportFile, withReportFilesTransaction } from '../services/report-files.js';
 
 const router = Router();
 const maxFiles = 5;
@@ -32,6 +31,11 @@ const submission = z.strictObject({
 const trackingCode = z.string().trim().toUpperCase().regex(/^[A-F0-9]{32}$/);
 const tracking = z.strictObject({ code: trackingCode });
 const attachment = tracking.extend({ attachmentId: z.uuid() });
+const clarificationReply = tracking.extend({
+  requestId: z.uuid(),
+  requestKey: z.string().regex(/^[a-f0-9]{64}$/),
+  text: word(1600),
+});
 
 function limit(max) {
   return rateLimit({
@@ -79,11 +83,7 @@ function validatedImage(file) {
 }
 
 async function saveReport(data, images, codeHash) {
-  const client = await pool.connect();
-  const written = [];
-  let committing = false;
-  try {
-    await client.query('BEGIN');
+  return withReportFilesTransaction(async (client, storeAttachments) => {
     const { rows: [report] } = await client.query(`
       INSERT INTO reports (tracking_code_hash, reporter_kind, reporter_name, reporter_class,
         reporter_assistant_code, incident_date, incident_date_is_estimate, incident_context,
@@ -101,33 +101,14 @@ async function saveReport(data, images, codeHash) {
         await client.query(`INSERT INTO report_parties (report_id, position, kind, identification, identity_unknown)
           VALUES ($1, $2, $3, $4, $5)`, [report.id, index + 1, party.kind, party.identification, party.unknown]);
       }
-      await mkdir(uploads, { recursive: true, mode: 0o700 });
-      for (const image of images) {
-        const { rows: [file] } = await client.query(`INSERT INTO report_attachments
-          (report_id, original_filename, media_type, size_bytes) VALUES ($1, $2, $3, $4) RETURNING storage_key`,
-        [report.id, image.filename, image.mediaType, image.buffer.length]);
-        const path = join(uploads, file.storage_key);
-        const handle = await open(path, 'wx', 0o600);
-        written.push(path);
-        try { await handle.writeFile(image.buffer); }
-        finally { await handle.close(); }
-      }
+      await storeAttachments(report.id, images);
     }
-
-    committing = true;
-    await client.query('COMMIT');
     return Boolean(report);
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
-    // If COMMIT was sent, preserve files in case PostgreSQL committed before the connection failed.
-    if (!committing) {
-      const removed = await Promise.allSettled(written.map(path => unlink(path)));
-      if (removed.some(result => result.status === 'rejected')) console.error('Pembersihan berkas laporan gagal.');
-    }
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
+}
+
+function imageFingerprint(images) {
+  return images.map(image => [image.filename, image.mediaType, digest(image.buffer).toString('hex')]);
 }
 
 function notFound(res) {
@@ -150,26 +131,66 @@ router.post('/', limit(12), readUpload, async (req, res) => {
   if (images.some(image => !image)) return res.status(400).json({ message: 'Isi gambar tidak cocok dengan format JPG, PNG, atau WebP.' });
 
   // A random request key and the validated content identify retries of the same submission.
-  const proof = images.map(image => [image.filename, image.mediaType, digest(image.buffer).toString('hex')]);
+  const proof = imageFingerprint(images);
   const code = digest(JSON.stringify(['laporlab-tracking-v1', result.data, proof])).subarray(0, 16).toString('hex').toUpperCase();
   const created = await saveReport(result.data, images, digest(code));
   return res.status(created ? 201 : 200).json({ code });
 });
 
-router.post('/track', limit(30), async (req, res) => {
-  const result = tracking.safeParse(req.body);
-  if (!result.success) return notFound(res);
-
+async function reportForTracking(codeHash) {
   const { rows: [report] } = await pool.query(`SELECT r.status, r.category,
       to_char(r.incident_date, 'YYYY-MM-DD') AS date, r.incident_date_is_estimate AS approximate,
       r.closure_summary AS outcome,
       (SELECT json_agg(json_build_object('status', h.status, 'changedAt', h.changed_at) ORDER BY h.id)
        FROM report_status_history h WHERE h.report_id = r.id) AS history,
-      (SELECT json_agg(json_build_object('id', a.id, 'filename', a.original_filename) ORDER BY a.created_at, a.id)
-       FROM report_attachments a WHERE a.report_id = r.id) AS attachments
-    FROM reports r WHERE r.tracking_code_hash = $1`, [digest(result.data.code)]);
+      (SELECT json_agg(json_build_object('id', a.id, 'filename', a.original_filename, 'messageId', a.message_id) ORDER BY a.created_at, a.id)
+       FROM report_attachments a WHERE a.report_id = r.id) AS attachments,
+      ${conversationColumns}
+    FROM reports r WHERE r.tracking_code_hash = $1`, [codeHash]);
+  if (!report) return null;
+  return { ...report, history: report.history || [], attachments: report.attachments || [], messages: report.messages || [] };
+}
+
+router.post('/track', limit(30), async (req, res) => {
+  const result = tracking.safeParse(req.body);
+  if (!result.success) return notFound(res);
+
+  const report = await reportForTracking(digest(result.data.code));
   if (!report) return notFound(res);
-  return res.json({ ...report, history: report.history || [], attachments: report.attachments || [] });
+  return res.json(report);
+});
+
+router.post('/reply', limit(20), readUpload, async (req, res) => {
+  let payload;
+  try { payload = JSON.parse(req.body?.reply); }
+  catch { return res.status(400).json({ message: 'Data jawaban tidak valid.' }); }
+  const result = clarificationReply.safeParse(payload);
+  if (!result.success) return res.status(400).json({ message: 'Periksa kode pelacakan dan isi jawaban.' });
+  const images = (req.files || []).map(validatedImage);
+  if (images.some(image => !image)) return res.status(400).json({ message: 'Isi gambar tidak cocok dengan format JPG, PNG, atau WebP.' });
+
+  const { code, requestId, requestKey, text } = result.data;
+  const codeHash = digest(code);
+  const replyDigest = digest(JSON.stringify([requestKey, text, imageFingerprint(images)]));
+  const outcome = await withReportFilesTransaction(async (client, storeAttachments) => {
+    const { rows: [report] } = await client.query('SELECT id, status FROM reports WHERE tracking_code_hash = $1 FOR UPDATE', [codeHash]);
+    if (!report) return 'missing';
+    const { rows: [question] } = await client.query(`SELECT q.resume_status, a.reply_digest
+      FROM report_messages q LEFT JOIN report_messages a ON a.reply_to_id = q.id
+      WHERE q.report_id = $1 AND q.id = $2 AND q.staff_id IS NOT NULL`, [report.id, requestId]);
+    if (!question) return 'missing';
+    if (question.reply_digest) return question.reply_digest.equals(replyDigest) ? 'replayed' : 'unavailable';
+    if (report.status !== 'needs_information') return 'unavailable';
+
+    const { rows: [message] } = await client.query(`INSERT INTO report_messages (report_id, body, reply_to_id, reply_digest)
+      VALUES ($1, $2, $3, $4) RETURNING id`, [report.id, text, requestId, replyDigest]);
+    await storeAttachments(report.id, images, message.id);
+    await client.query('UPDATE reports SET status = $2 WHERE id = $1', [report.id, question.resume_status]);
+    return 'created';
+  });
+  if (outcome === 'missing') return notFound(res);
+  if (outcome === 'unavailable') return res.status(409).json({ message: 'Permintaan ini sudah dijawab atau ditutup. Buka pelacakan terbaru.' });
+  return res.status(outcome === 'created' ? 201 : 200).json(await reportForTracking(codeHash));
 });
 
 router.post('/attachment', limit(30), async (req, res, next) => {
