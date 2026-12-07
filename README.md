@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: pelaporan dan dashboard petugas tersambung ke PostgreSQL.** Petugas dapat memverifikasi, menugaskan, mengalihkan, dan menutup laporan. Kode contoh masih tersedia untuk mencoba simulasi klarifikasi. Pesan dan bukti tambahan untuk laporan tersimpan menyusul.
+> **Status proyek: pelaporan, dashboard, dan klarifikasi tersambung ke PostgreSQL.** Petugas dapat memverifikasi, menugaskan, mengalihkan, dan menutup laporan. Pelapor dapat menjawab klarifikasi dan melampirkan bukti tambahan melalui kode pelacakan.
 
 ## Tujuan dan cakupan
 
@@ -346,10 +346,13 @@ Username juga diperiksa. Pencocokan memakai teks yang sama tanpa membedakan huru
 
 Admin membuka laporan biasa, memilih **Mulai verifikasi**, lalu menetapkan penanggung jawab Divisi Inti, mengalihkan ke pembina dengan alasan, atau menutup secara administratif. Pembina dapat memverifikasi dan menugaskan laporan yang masuk langsung ke antreannya. Penanggung jawab Divisi Inti atau pembina mencatat hasil melalui **Selesaikan penanganan**. Alasan pengalihan tercatat di portal petugas. Alasan penutupan dan hasil akhir tampil lewat kode pelacakan.
 
+Saat laporan diperiksa atau ditangani, petugas yang berwenang dapat memilih **Minta klarifikasi**. Status berubah menjadi **Perlu informasi**. Pelapor memasukkan kode pelacakan, membaca pertanyaan, lalu mengirim jawaban dengan maksimal lima gambar opsional. Setiap gambar maksimal 5 MiB. Satu permintaan menerima satu jawaban. Jawaban dan lampiran menyatu dalam satu transaksi, dan status kembali otomatis ke tahap sebelumnya. **Tambah catatan internal** menyimpan catatan di bagian khusus portal petugas. Catatan itu tidak dikirim ke pelacakan.
+
 | Endpoint | Isi permintaan |
 | --- | --- |
 | `POST /api/reports` | Multipart dengan kolom JSON `report` dan 1–5 file `images`, maksimal 5 MiB per file. Pengiriman ulang dengan kunci dan isi yang sama mengembalikan kode yang sama. |
 | `POST /api/reports/track` | JSON `{ code }`. Mengembalikan kategori, tanggal kejadian, status, riwayat, hasil, dan daftar lampiran. |
+| `POST /api/reports/reply` | Multipart `reply` berisi JSON `{ code, requestId, requestKey, text }`, serta hingga lima file opsional `images`. Mengembalikan pelacakan yang diperbarui. |
 | `POST /api/reports/attachment` | JSON `{ code, attachmentId }`. Bukti hanya dikirim jika lampiran milik laporan dengan kode tersebut. |
 | `POST /api/staff/login` | JSON `{ username, password }`. Membuka sesi petugas jika akun aktif dan password cocok. |
 | `GET /api/staff/session` | Cookie sesi. Mengembalikan username dan peran akun aktif. |
@@ -357,7 +360,7 @@ Admin membuka laporan biasa, memilih **Mulai verifikasi**, lalu menetapkan penan
 | `GET /api/staff/reports` | Antrean petugas sesuai peran dan konflik kepentingan. Opsional `status` dan `page`. |
 | `GET /api/staff/reports/:reportId` | Detail laporan, riwayat, tindakan, dan daftar petugas yang dapat ditugaskan. |
 | `GET /api/staff/reports/:reportId/attachments/:attachmentId` | Unduh privat berdasarkan sesi dan akses laporan. |
-| `POST /api/staff/reports/:reportId/actions` | `verify`, `assign`, `escalate`, `close`, atau `resolve`. Penugasan memerlukan `assigneeId`. Eskalasi dan penutupan memerlukan `reason`. |
+| `POST /api/staff/reports/:reportId/actions` | `verify`, `assign`, `escalate`, `close`, `resolve`, `request-info`, atau `note`. Penugasan memerlukan `assigneeId`. Eskalasi dan penutupan memerlukan `reason`. Klarifikasi dan catatan memerlukan `text`. |
 
 Kode ada di badan permintaan dan hanya hash kode disimpan di database. Pembatasan permintaan berjalan per IP di memori satu proses Express. Simpan volume PostgreSQL beserta folder bukti saat mencadangkan laporan.
 
