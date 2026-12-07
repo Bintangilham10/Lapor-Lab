@@ -308,6 +308,8 @@ Rancangan UI/UX tersedia dalam [galeri 30 artboard](docs/design/index.html), [pa
 
 ## Menjalankan proyek
 
+Lihat [panduan demo presentasi](docs/demo-presentasi.md) untuk menyiapkan tiga laporan fiktif, mencoba akun petugas, dan mengimpor koleksi Postman.
+
 Prasyarat: Node.js 24 LTS, npm, dan Docker Desktop dengan Linux containers untuk PostgreSQL lokal. HTML, CSS, dan JavaScript berjalan langsung tanpa proses build frontend.
 
 Jalankan melalui Express untuk melihat animasi. Express menyajikan pustaka dari paket npm lokal. Saat halaman dibuka langsung sebagai file HTML atau pengaturan kurangi gerakan aktif, halaman tetap memakai scroll bawaan browser.
@@ -370,10 +372,11 @@ Endpoint `/api/health` memeriksa server. Untuk memeriksa PostgreSQL secara terpi
 
 ```powershell
 npm test
+npm run test:workflow
 npm run db:down
 ```
 
-Perintah `db:down` menghentikan database tanpa menghapus datanya. `db:migrate` menerapkan skema dan mencatat migrasi yang sudah berjalan.
+`test:workflow` menguji alur lengkap dengan database PostgreSQL sementara. Jalankan sebelum `db:down`, yang menghentikan database tanpa menghapus datanya. `db:migrate` menerapkan skema dan mencatat migrasi yang sudah berjalan.
 
 ### Struktur direktori
 

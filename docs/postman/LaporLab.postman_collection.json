@@ -1,0 +1,786 @@
+{
+  "info": {
+    "name": "LaporLab | Demo lokal dan QA",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Gunakan data fiktif pada server lokal. Jalankan permintaan sesuai skenario di panduan, setel reportId secara eksplisit, dan gunakan cookie jar untuk sesi petugas."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 | Publik",
+      "item": [
+        {
+          "name": "Kesehatan server",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/health",
+            "description": "Memeriksa server Express."
+          },
+          "response": []
+        },
+        {
+          "name": "Kirim laporan dan gambar",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const guid = () => pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').toLowerCase();",
+                  "pm.variables.set(\"newReportKey\", guid() + guid());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([201]).to.include(pm.response.code));",
+                  "if (pm.response.code === 201) {",
+                  "  const code = pm.response.json().code;",
+                  "  pm.test('Kode 32 karakter tanpa awalan', () => pm.expect(code).to.match(/^[A-F0-9]{32}$/));",
+                  "  pm.environment.set('trackingCode', code);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports",
+            "description": "Pilih gambar fiktif. Isi reportedAssistant dengan AST-03 untuk eskalasi pembina.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "report",
+                  "value": "{\n  \"requestKey\": \"{{newReportKey}}\",\n  \"reporterKind\": \"participant\",\n  \"reporterName\": \"\",\n  \"reporterReference\": \"\",\n  \"date\": \"2026-12-01\",\n  \"approximate\": false,\n  \"location\": \"Laboratorium Komputer Simulasi\",\n  \"category\": \"attendance\",\n  \"chronology\": \"SIMULASI Postman. Catatan kehadiran latihan berbeda dengan rekap fiktif.\",\n  \"description\": \"Gambar contoh untuk uji aplikasi.\",\n  \"confirmed\": true,\n  \"parties\": [\n    {\n      \"kind\": \"assistant\",\n      \"identification\": \"{{reportedAssistant}}\",\n      \"unknown\": false\n    },\n    {\n      \"kind\": \"participant\",\n      \"identification\": \"Praktikan Fiktif\",\n      \"unknown\": false\n    }\n  ]\n}",
+                  "type": "text"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": "database/seeds/bukti-simulasi.png",
+                  "description": "Pilih file ini di VS Code jika jalurnya belum terhubung."
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Lacak laporan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "if (pm.response.code === 200) {",
+                  "  const report = pm.response.json();",
+                  "  pm.environment.set('requestId', report.pendingRequestId || '');",
+                  "  pm.environment.set('attachmentId', report.attachments[0]?.id || '');",
+                  "  pm.test('Catatan internal tidak dikirim', () => pm.expect(report).not.to.have.property('notes'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reports/track",
+            "description": "Mengisi requestId dari permintaan klarifikasi aktif dan attachmentId dari bukti pertama.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{trackingCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Kirim jawaban dan bukti tambahan",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const guid = () => pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').toLowerCase();",
+                  "pm.variables.set(\"newReplyKey\", guid() + guid());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([201]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports/reply",
+            "description": "Jalankan Lacak laporan setelah petugas meminta klarifikasi. Gambar opsional.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "reply",
+                  "value": "{\n  \"code\": \"{{trackingCode}}\",\n  \"requestId\": \"{{requestId}}\",\n  \"requestKey\": \"{{newReplyKey}}\",\n  \"text\": \"SIMULASI. Kejadian berlangsung di awal sesi.\"\n}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Unduh bukti dengan kode",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));",
+                  "pm.test('Berkas diunduh sebagai lampiran', () => pm.expect(pm.response.headers.get('Content-Disposition')).to.match(/^attachment/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reports/attachment",
+            "description": "attachmentId harus milik laporan dengan kode yang sama.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{trackingCode}}\",\n  \"attachmentId\": \"{{attachmentId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Kode salah ditolak",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/reports/track",
+            "description": "Kode contoh ini tidak merujuk laporan.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"KODE-TIDAK-VALID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tanpa gambar ditolak",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const guid = () => pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').toLowerCase();",
+                  "pm.variables.set(\"newReportKey\", guid() + guid());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([400]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports",
+            "description": "Formulir lengkap tanpa bagian images.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "report",
+                  "value": "{\n  \"requestKey\": \"{{newReportKey}}\",\n  \"reporterKind\": \"participant\",\n  \"reporterName\": \"\",\n  \"reporterReference\": \"\",\n  \"date\": \"2026-12-01\",\n  \"approximate\": false,\n  \"location\": \"Laboratorium Komputer Simulasi\",\n  \"category\": \"attendance\",\n  \"chronology\": \"SIMULASI Postman. Catatan kehadiran latihan berbeda dengan rekap fiktif.\",\n  \"description\": \"Gambar contoh untuk uji aplikasi.\",\n  \"confirmed\": true,\n  \"parties\": [\n    {\n      \"kind\": \"assistant\",\n      \"identification\": \"{{reportedAssistant}}\",\n      \"unknown\": false\n    },\n    {\n      \"kind\": \"participant\",\n      \"identification\": \"Praktikan Fiktif\",\n      \"unknown\": false\n    }\n  ]\n}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Gambar tidak valid ditolak",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const guid = () => pm.variables.replaceIn('{{$guid}}').replace(/-/g, '').toLowerCase();",
+                  "pm.variables.set(\"newReportKey\", guid() + guid());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([400]).to.include(pm.response.code));",
+                  "pm.test('Alasan validasi isi gambar', () => pm.expect(pm.response.json().message).to.match(/Isi gambar/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/reports",
+            "description": "Ganti images dengan file teks yang berekstensi .png. Gunakan berkas fiktif.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "report",
+                  "value": "{\n  \"requestKey\": \"{{newReportKey}}\",\n  \"reporterKind\": \"participant\",\n  \"reporterName\": \"\",\n  \"reporterReference\": \"\",\n  \"date\": \"2026-12-01\",\n  \"approximate\": false,\n  \"location\": \"Laboratorium Komputer Simulasi\",\n  \"category\": \"attendance\",\n  \"chronology\": \"SIMULASI Postman. Catatan kehadiran latihan berbeda dengan rekap fiktif.\",\n  \"description\": \"Gambar contoh untuk uji aplikasi.\",\n  \"confirmed\": true,\n  \"parties\": [\n    {\n      \"kind\": \"assistant\",\n      \"identification\": \"{{reportedAssistant}}\",\n      \"unknown\": false\n    },\n    {\n      \"kind\": \"participant\",\n      \"identification\": \"Praktikan Fiktif\",\n      \"unknown\": false\n    }\n  ]\n}",
+                  "type": "text"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": "database/seeds/gambar-tidak-valid.png"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 | Sesi petugas",
+      "item": [
+        {
+          "name": "Masuk petugas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/login",
+            "description": "Isi staffUsername dan staffPassword pada environment lokal. Biarkan cookie jar aktif.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{staffUsername}}\",\n  \"password\": \"{{staffPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Periksa sesi dan peran",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/staff/session",
+            "description": "Gunakan cookie dari permintaan masuk."
+          },
+          "response": []
+        },
+        {
+          "name": "Keluar petugas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/logout",
+            "description": "Hapus sesi sebelum berganti akun.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Antrean tanpa sesi ditolak",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([401]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/staff/reports",
+            "description": "Kirim setelah Keluar petugas."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 | Antrean dan tindakan",
+      "item": [
+        {
+          "name": "Lihat antrean peran",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/staff/reports?page=1",
+            "description": "Pilih reportId dari skenario yang ingin diuji saja."
+          },
+          "response": []
+        },
+        {
+          "name": "Lihat detail laporan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}",
+            "description": "Salin ID calon petugas dari assignees atau escalationAssignees ke assigneeId."
+          },
+          "response": []
+        },
+        {
+          "name": "Detail lintas peran ditolak",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([404]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}",
+            "description": "Masuk dengan akun yang tidak ditugaskan ke antrean laporan ini."
+          },
+          "response": []
+        },
+        {
+          "name": "Unduh bukti melalui portal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([200]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/attachments/{{attachmentId}}",
+            "description": "Masuk dengan peran yang dapat membuka laporan."
+          },
+          "response": []
+        },
+        {
+          "name": "Mulai verifikasi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Jalankan pada laporan baru dari akun Admin Lab atau pembina yang berwenang.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"verify\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tambah catatan internal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Bandingkan detail petugas dan Lacak laporan.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"note\",\n  \"text\": \"SIMULASI. Catatan petugas untuk uji pemisahan akses.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Minta klarifikasi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Lanjutkan dari publik melalui Lacak laporan lalu Kirim jawaban.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"request-info\",\n  \"text\": \"SIMULASI. Pada sesi mana kejadian berlangsung?\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tetapkan penanggung jawab",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Isi assigneeId dari daftar yang dikembalikan detail laporan.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"assign\",\n  \"assigneeId\": \"{{assigneeId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Alihkan ke pembina",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Hanya untuk skenario eskalasi manual dari admin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"escalate\",\n  \"assigneeId\": \"{{assigneeId}}\",\n  \"reason\": \"SIMULASI. Pemeriksaan membutuhkan pembina netral.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Selesaikan penanganan",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Masuk sebagai penanggung jawab dan gunakan laporan yang sedang ditangani.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"resolve\",\n  \"reason\": \"SIMULASI. Penanganan contoh selesai.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Tutup administratif",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status HTTP sesuai\", () => pm.expect([204]).to.include(pm.response.code));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/staff/reports/{{reportId}}/actions",
+            "description": "Jalankan pada skenario duplikat setelah verifikasi, dengan akun admin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"close\",\n  \"reason\": \"SIMULASI. Laporan latihan duplikat.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
