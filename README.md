@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: demo frontend dan skema awal PostgreSQL.** Beranda, formulir, pelacakan, dan portal petugas memakai data simulasi. Migrasi tabel laporan sudah tersedia. API kirim–lacak, autentikasi, dan otorisasi kasus masih dalam rancangan.
+> **Status proyek: kirim dan lacak laporan tersambung ke PostgreSQL.** Gambar bukti tersimpan privat. Portal petugas dan kode contoh masih memakai data simulasi. Autentikasi petugas dan penanganan laporan yang tersimpan di database adalah tahap berikutnya.
 
 ## Tujuan dan cakupan
 
@@ -321,9 +321,17 @@ npm run db:check
 npm run dev
 ```
 
-Buka **http://127.0.0.1:3000**. Untuk melihat demo tanpa database dan server, buka `frontend/index.html` langsung di browser. Data laporan dan perubahan petugas hanya ada dalam memori tab. Memuat ulang mengembalikan data contoh. Lampiran hanya dicatat sebagai nama berkas. Portal petugas menggunakan akun simulasi dengan username `admin`, `inti`, atau `pembina`, dan password `laporlab-demo`.
+Buka **http://127.0.0.1:3000**. Buat laporan dengan data contoh dan gambar JPG, PNG, atau WebP. Simpan kode 32 karakter yang ditampilkan, muat ulang browser, lalu masukkan kode ke **Lacak laporan**. Laporan terhubung ke PostgreSQL dan gambar tersimpan di `storage/uploads/` di luar direktori publik. Jalankan Express untuk mengirim dan melacak laporan; membuka `frontend/index.html` langsung hanya cocok untuk melihat tampilan dan mencoba simulasi petugas.
 
-Untuk mencoba alur, buat laporan dengan gambar contoh, simpan kode, lalu masuk sebagai Administrator Lab. Setelah laporan diteruskan, keluar dan masuk sebagai Divisi Inti atau Dosen Pembina sesuai pihak terlapor. Gunakan nama Koordinator Demo atau kode AST-03 sebagai terlapor jenis Asisten untuk mencoba pengalihan ke pembina. Pelacakan juga memiliki tombol **Gunakan kode contoh** untuk mencoba menjawab klarifikasi. Gunakan data fiktif.
+Untuk mencoba dashboard simulasi, masuk dengan username `admin`, `inti`, atau `pembina`, dan password `laporlab-demo`. Dashboard menampilkan kasus contoh yang terpisah dari laporan yang baru dikirim. Tombol **Gunakan kode contoh** membuka skenario klarifikasi simulasi.
+
+| Endpoint | Isi permintaan |
+| --- | --- |
+| `POST /api/reports` | Multipart dengan kolom JSON `report` dan 1–5 file `images`, maksimal 5 MiB per file. Pengiriman ulang dengan kunci dan isi yang sama mengembalikan kode yang sama. |
+| `POST /api/reports/track` | JSON `{ code }`. Mengembalikan kategori, tanggal kejadian, status, riwayat, hasil, dan daftar lampiran. |
+| `POST /api/reports/attachment` | JSON `{ code, attachmentId }`. Bukti hanya dikirim jika lampiran milik laporan dengan kode tersebut. |
+
+Kode ada di badan permintaan dan hanya hash kode disimpan di database. Pembatasan permintaan berjalan per IP di memori satu proses Express. Simpan volume PostgreSQL beserta folder bukti saat mencadangkan laporan.
 
 Endpoint `/api/health` memeriksa server. Untuk memeriksa PostgreSQL secara terpisah, jalankan `npm run db:check`.
 
@@ -334,7 +342,7 @@ npm test
 npm run db:down
 ```
 
-Perintah `db:down` menghentikan database tanpa menghapus datanya. `db:migrate` menerapkan skema dan mencatat migrasi yang sudah berjalan. Data simulasi frontend masih berada di memori tab dan belum memakai PostgreSQL.
+Perintah `db:down` menghentikan database tanpa menghapus datanya. `db:migrate` menerapkan skema dan mencatat migrasi yang sudah berjalan.
 
 ### Struktur direktori
 
@@ -347,7 +355,7 @@ backend/src/
   app.js                     Express, header keamanan, static frontend
   server.js                  Server HTTP dan shutdown
   config/database.js         Pool koneksi PostgreSQL
-  routes/                    Disiapkan untuk endpoint fitur
+  routes/reports.js          API kirim, lacak, dan unduh bukti
   controllers/               Disiapkan untuk penanganan request
   services/                  Disiapkan untuk aturan proses
   middleware/                Disiapkan untuk autentikasi dan otorisasi
@@ -378,7 +386,7 @@ package-lock.json            Versi dependensi untuk instalasi konsisten
 | express-rate-limit | Pembatasan permintaan | Terpasang; konfigurasi menyusul |
 | express-session + connect-pg-simple | Sesi login petugas yang disimpan di PostgreSQL | Terpasang; autentikasi belum tersedia |
 | argon2 | Hash password petugas | Terpasang; autentikasi belum tersedia |
-| Multer | Penerimaan unggahan | Terpasang; endpoint upload belum tersedia |
+| Multer | Penerimaan unggahan | Membatasi jumlah dan ukuran gambar bukti |
 
 Pengujian menggunakan `node:test` bawaan Node.js. Berkas `.gitkeep` mempertahankan direktori yang masih kosong di Git. Folder `.tools` hanya alat pembacaan PDF lokal dari tahap penelitian, bukan dependensi aplikasi dan tidak masuk Git.
 

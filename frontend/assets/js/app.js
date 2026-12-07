@@ -7,12 +7,22 @@ const demoPassword = 'laporlab-demo';
 const parties = ['Asisten', 'Praktikan'];
 const demoCoreAssistant = { name: 'Koordinator Demo', code: 'AST-03' };
 const trackingExample = '7Q4M-9R2X-6W8N';
+const categoryKeys = ['bribery', 'attendance', 'grades', 'other'];
+const reportStatuses = {
+  received: 'Diterima', under_review: 'Diverifikasi', needs_information: 'Perlu informasi',
+  in_progress: 'Ditindaklanjuti', resolved: 'Selesai', closed_without_action: 'Ditutup tanpa tindak lanjut',
+};
+const maxImageSize = 5 * 1024 * 1024;
 const steps = ['Pelapor', 'Kejadian', 'Bukti', 'Tinjau'];
 
 let step = 0;
 let draft = newDraft();
 let submitted;
 let tracked;
+let trackedCode;
+let requestKey;
+let sendingReport = false;
+let submitError = '';
 let staffRole;
 let selected;
 let caseFilter = '';
@@ -141,19 +151,20 @@ function panduan() {
       <div><h2>Cara menulis kronologi</h2><p>Sebutkan apa yang terjadi, siapa yang diduga terlibat, kapan dan di mana. Jelaskan bagaimana Anda mengetahuinya.</p></div>
       <div><h2>Identitas dan bukti</h2><p>Nama, kelas, dan kode asisten pelapor boleh dikosongkan. Sertakan minimal satu gambar bukti dan jelaskan bagian yang berkaitan dengan kejadian.</p></div>
     </section>
-    <aside class="panel dark"><h2>Simpan kode rahasia</h2><p>Kode dipakai untuk melihat status dan menjawab klarifikasi. Simpan sebelum menutup halaman. Kode demo berlaku selama tab ini tetap terbuka.</p>${link('Buat laporan', 'lapor', 'secondary')}</aside>
+    <aside class="panel dark"><h2>Simpan kode rahasia</h2><p>Kode dipakai untuk melihat perkembangan laporan. Simpan sebelum menutup halaman agar dapat digunakan kembali.</p>${link('Buat laporan', 'lapor', 'secondary')}</aside>
   </div></div>`;
 }
 
 function reportForm() {
+  if (sendingReport) return '<div class="content"><h1>Mengirim laporan</h1><p role="status">Bukti sedang dikirim. Tunggu sampai kode pelacakan muncul.</p></div>';
   const titles = ['Buat laporan', 'Ceritakan kejadian', 'Tambahkan informasi pendukung', 'Periksa laporan'];
   const fields = [reporterFields, incidentFields, evidenceFields, reviewFields];
   return `<div class="content"><h1>${titles[step]}</h1>
   <ol class="steps" aria-label="Langkah formulir">${steps.map((label, index) => `<li ${index === step ? 'aria-current="step"' : index < step ? 'class="done"' : ''}><span>${index + 1}</span>${label}</li>`).join('')}</ol>
   <div class="form-layout">
-    <form class="panel" id="report-form">${fields[step]()}<div id="report-error" role="alert" hidden></div>
+    <form class="panel" id="report-form">${fields[step]()}<div id="report-error" role="alert" class="error" ${submitError ? '' : 'hidden'}>${escape(submitError)}</div>
       <div class="actions">${step ? action('Kembali', 'previous', 'secondary') : link('Kembali', 'beranda', 'secondary')}
-        <button class="button" type="submit">${['Lanjut ke kejadian', 'Lanjut ke bukti', 'Tinjau laporan', 'Kirim laporan demo'][step]}</button></div>
+        <button class="button" type="submit">${['Lanjut ke kejadian', 'Lanjut ke bukti', 'Tinjau laporan', 'Kirim laporan'][step]}</button></div>
     </form>
     <aside class="panel dark"><h2>Sebelum melanjutkan</h2><p>Ceritakan kejadian yang Anda ketahui. Pisahkan pengalaman langsung dari informasi orang lain.</p><p>Petugas memeriksa isi laporan sebelum mengambil tindakan.</p></aside>
   </div></div>`;
@@ -196,11 +207,11 @@ function partyFields(person, index) {
 function evidenceFields() {
   return `<h2>Bukti pendukung</h2>
     <div class="field"><label for="evidence">Gambar bukti (wajib)</label>
-      <p class="hint" id="evidence-hint">Sertakan minimal satu gambar JPG, PNG, atau WebP. Demo mencatat nama berkas di tab ini.</p>
+      <p class="hint" id="evidence-hint">Sertakan 1 sampai 5 gambar JPG, PNG, atau WebP. Ukuran maksimal 5 MiB per gambar.</p>
       <input type="file" id="evidence" accept="image/jpeg,image/png,image/webp" multiple aria-required="true" aria-describedby="evidence-hint report-error">
     </div>
     <ul class="files" aria-label="Lampiran dipilih">${draft.files.map((file, index) =>
-      `<li><span>${escape(file)}</span>${action(`Hapus lampiran ${index + 1}`, `delete-file-${index}`, 'secondary')}</li>`).join('')}</ul>
+      `<li><span>${escape(file.name)}</span>${action(`Hapus lampiran ${index + 1}`, `delete-file-${index}`, 'secondary')}</li>`).join('')}</ul>
     ${field('explanation', 'Informasi pendukung (wajib)', draft.explanation, {
       type: 'textarea', required: true, max: 1800,
       help: 'Jelaskan apa yang terlihat pada gambar dan kaitannya dengan kejadian.'
@@ -214,7 +225,7 @@ function summary(report, includeIdentity = true) {
     ['Pihak yang dilaporkan', report.parties.map(person => `${person.kind}: ${person.identity}${person.unknown ? ' (identitas belum diketahui)' : ''}`).join('\n')],
     ['Tanggal dan konteks', `${formatDate(report.date)}${report.approximate ? ' (perkiraan)' : ''} · ${report.location}`],
     ['Kategori', report.category], ['Kronologi', report.story],
-    ['Informasi pendukung', report.explanation], ['Lampiran', report.files.join(', ') || 'Tanpa gambar']
+    ['Informasi pendukung', report.explanation], ['Lampiran', report.files.map(file => file.name ?? file).join(', ') || 'Tanpa gambar']
   ];
   return `<dl class="summary">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
 }
@@ -232,13 +243,16 @@ function reviewFields() {
 
 function diterima() {
   if (!submitted) return unavailable('Belum ada laporan yang dikirim di tab ini.', 'lapor', 'Buat laporan');
-  return `<div class="content narrow"><section class="panel stack"><h1>Laporan demo diterima</h1>
-    <p>Simpan kode ini untuk melihat perkembangan. Data simulasi tersedia selama tab ini terbuka tanpa dimuat ulang.</p>
-    <code class="code" id="report-code">${submitted.code}</code>
+  return `<div class="content narrow"><section class="panel stack"><h1>Laporan diterima</h1>
+    <p>Simpan kode ini untuk melihat perkembangan laporan, termasuk setelah halaman dimuat ulang.</p>
+    <code class="code" id="report-code">${escape(submitted.code)}</code>
     <div class="actions">${action('Salin kode', 'copy', 'secondary')}${action('Unduh kode', 'download', 'secondary')}</div>
     <p id="copy-status" role="status"></p>
-    <p class="hint">Dalam penggunaan nyata, siapa pun yang memiliki kode dapat mengakses laporan tersebut.</p>
-    <div class="actions">${action('Lihat perkembangan', 'track-submitted')}${link('Kembali ke beranda', 'beranda', 'secondary')}</div>
+    <p class="hint">Jangan bagikan kode. Siapa pun yang memilikinya dapat melihat status dan mengunduh bukti.</p>
+    <form id="tracking-form"><p class="error" id="tracking-error" role="alert" hidden></p>
+      <p class="hint" role="status" id="tracking-progress" hidden>Sedang mencari laporan…</p>
+      <div class="actions"><button class="button">Lihat perkembangan</button>${link('Kembali ke beranda', 'beranda', 'secondary')}</div>
+    </form>
   </section></div>`;
 }
 
@@ -247,6 +261,7 @@ function lacak() {
     <p>Masukkan kode pelacakan yang disimpan setelah mengirim laporan.</p>
     <form id="tracking-form">${field('tracking-code', 'Kode pelacakan (wajib)', '', { required: true, max: 50 })}
       <p class="error" id="tracking-error" role="alert" hidden></p>
+      <p class="hint" role="status" id="tracking-progress" hidden>Sedang mencari laporan…</p>
       <div class="actions"><button class="button">Lacak laporan</button>${action('Gunakan kode contoh', 'example-code', 'secondary')}</div>
     </form></section></div>`;
 }
@@ -267,6 +282,7 @@ function unavailable(message, page, label) {
 
 function trackDetail() {
   if (!tracked) return unavailable('Masukkan kode untuk membuka laporan.', 'lacak', 'Lacak laporan');
+  if (trackedCode) return storedReportDetail();
   return `<div class="content"><p class="demo-note">Data simulasi</p><h1>Perkembangan laporan</h1>
     <p>${badge(tracked.status)}</p>
     <div class="case-layout"><section class="panel stack"><h2>Pesan dari petugas</h2>${thread(tracked)}
@@ -275,6 +291,23 @@ function trackDetail() {
       <details><summary>Ringkasan laporan</summary>${summary(tracked)}</details>
     </section><aside class="panel"><h2>Riwayat penanganan</h2><ol class="timeline">${tracked.history.map(status => `<li>${escape(status)}</li>`).join('')}</ol></aside></div>
   </div>`;
+}
+
+function storedReportDetail() {
+  return `<div class="content"><div class="back-nav">${link('Kembali ke pelacakan', 'lacak', 'secondary')}</div>
+    <h1>Perkembangan laporan</h1><p>${badge(reportStatuses[tracked.status])}</p>
+    <div class="case-layout">
+      <section class="panel stack"><h2>Ringkasan laporan</h2>
+        <p>${escape(categories[categoryKeys.indexOf(tracked.category)])} · ${escape(formatDate(tracked.date))}${tracked.approximate ? ' (perkiraan)' : ''}</p>
+        <h2>Hasil penanganan</h2><p>${escape(tracked.outcome || 'Belum ada hasil penanganan.')}</p>
+        <h2>Gambar bukti</h2>
+        <ul class="files" aria-label="Gambar bukti">${tracked.attachments.map((file, index) =>
+          `<li><span>${escape(file.filename)}</span>${action(`Unduh gambar ${index + 1}`, `download-evidence-${index}`, 'secondary')}</li>`).join('')}</ul>
+        <p class="error" id="attachment-error" role="alert" hidden></p>
+      </section>
+      <aside class="panel"><h2>Riwayat penanganan</h2><ol class="timeline">${tracked.history.map(event =>
+        `<li><strong>${escape(reportStatuses[event.status])}</strong><br><span class="hint">${escape(new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(event.changedAt)))}</span></li>`).join('')}</ol></aside>
+    </div></div>`;
 }
 
 function staffEntry() {
@@ -460,7 +493,27 @@ function textIsValid(control) {
   return true;
 }
 
-function handleReport(form) {
+async function request(path, body, json = false) {
+  let response;
+  try {
+    response = await fetch(`api/reports${path}`, {
+      method: 'POST',
+      ...(json ? { headers: { 'Content-Type': 'application/json' } } : {}),
+      body: json ? JSON.stringify(body) : body,
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch {
+    throw new Error('Server tidak dapat dihubungi. Periksa koneksi lalu coba lagi.');
+  }
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || 'Permintaan belum berhasil. Coba lagi.');
+  }
+  return response;
+}
+
+async function handleReport(form) {
+  if (sendingReport) return;
   syncDraft(form);
   if (step >= 2 && draft.files.length === 0) {
     if (step === 3) {
@@ -476,12 +529,34 @@ function handleReport(form) {
     show();
     return;
   }
-  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), part => part.toString(16).padStart(2, '0')).join('').toUpperCase();
-  submitted = { ...draft, code, id: `SIM-${String(cases.length + 2).padStart(3, '0')}`, status: 'Diterima', assigned: null, messages: [], notes: [], history: ['Diterima'] };
-  cases.push(submitted);
-  draft = newDraft();
-  step = 0;
-  go('diterima');
+  requestKey ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const body = new FormData();
+  body.append('report', JSON.stringify({
+    requestKey, reporterKind: draft.type === 'Asisten Laboratorium' ? 'assistant' : 'participant',
+    reporterName: draft.name, reporterReference: draft.reporterCode,
+    date: draft.date, approximate: draft.approximate, location: draft.location,
+    category: categoryKeys[categories.indexOf(draft.category)], chronology: draft.story, description: draft.explanation,
+    confirmed: draft.confirmed, parties: draft.parties.map(person => ({
+      kind: person.kind === 'Asisten' ? 'assistant' : 'participant', identification: person.identity, unknown: person.unknown,
+    })),
+  }));
+  for (const file of draft.files) body.append('images', file);
+  sendingReport = true;
+  submitError = '';
+  show();
+  try {
+    submitted = await (await request('', body)).json();
+    draft = newDraft();
+    requestKey = undefined;
+    step = 0;
+  } catch (error) {
+    submitError = `${error.message} Isian dan gambar masih ada di formulir.`;
+    announce(submitError);
+  } finally {
+    sendingReport = false;
+  }
+  if (!submitError) go('diterima');
+  else if (activePage === 'lapor') show();
 }
 
 function showEvidenceError(message) {
@@ -490,6 +565,62 @@ function showEvidenceError(message) {
   error.className = 'error';
   error.hidden = false;
   main.querySelector('#evidence').setAttribute('aria-invalid', 'true');
+}
+
+async function handleTracking(form, data) {
+  const code = (data.get('tracking-code') ?? submitted?.code ?? '').trim().toUpperCase().replace(/^DEMO-/, '');
+  if (code === trackingExample) {
+    tracked = cases.find(report => report.code === code);
+    trackedCode = undefined;
+    go('laporan');
+    return;
+  }
+  const buttons = [...form.querySelectorAll('button')];
+  if (buttons[0].disabled) return;
+  const errorLabel = form.querySelector('#tracking-error');
+  const progress = form.querySelector('#tracking-progress');
+  errorLabel.hidden = true;
+  progress.hidden = false;
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    const result = await (await request('/track', { code }, true)).json();
+    if (!form.isConnected) return;
+    tracked = result;
+    trackedCode = code;
+    go('laporan');
+  } catch (error) {
+    errorLabel.textContent = error.message;
+    errorLabel.hidden = false;
+    if (form.isConnected) form.querySelector('input, button').focus();
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+    progress.hidden = true;
+  }
+}
+
+function downloadFile(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadEvidence(control, file) {
+  if (!trackedCode || !file || control.disabled) return;
+  const errorLabel = main.querySelector('#attachment-error');
+  errorLabel.hidden = true;
+  control.disabled = true;
+  try {
+    const response = await request('/attachment', { code: trackedCode, attachmentId: file.id }, true);
+    downloadFile(await response.blob(), file.filename);
+    announce('Gambar bukti siap diunduh.');
+  } catch (error) {
+    errorLabel.textContent = error.message;
+    errorLabel.hidden = false;
+  } finally {
+    control.disabled = false;
+    if (control.isConnected) control.focus();
+  }
 }
 
 document.addEventListener('input', event => {
@@ -517,15 +648,18 @@ document.addEventListener('change', event => {
   if (input.id === 'evidence') {
     syncDraft(input.form);
     const files = [...input.files];
-    const valid = files.every(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
-    if (valid) {
-      draft.files = [...new Set([...draft.files, ...files.map(file => file.name)])];
+    if (!files.length) return;
+    const images = files.every(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
+    const sizesAccepted = files.every(file => file.size > 0 && file.size <= maxImageSize);
+    const countAccepted = draft.files.length + files.length <= 5;
+    if (images && sizesAccepted && countAccepted) {
+      draft.files.push(...files);
       show(false);
       main.querySelector('#evidence').focus();
       announce('Lampiran ditambahkan.');
     } else {
       input.value = '';
-      showEvidenceError('Pilih gambar JPG, PNG, atau WebP.');
+      showEvidenceError('Pilih maksimal lima gambar JPG, PNG, atau WebP, masing-masing maksimal 5 MiB.');
     }
   }
 });
@@ -536,19 +670,9 @@ document.addEventListener('submit', event => {
   const textControls = form.querySelectorAll('textarea, input[type=text]');
   for (const control of textControls) if (!textIsValid(control)) return;
   const data = new FormData(form);
-  if (form.id === 'report-form') handleReport(form);
-  if (form.id === 'tracking-form') {
-    const code = String(data.get('tracking-code')).trim().toUpperCase().replace(/^DEMO-/, '');
-    tracked = cases.find(report => report.code && report.code === code);
-    if (tracked) go('laporan');
-    else {
-      const error = form.querySelector('#tracking-error');
-      error.textContent = 'Kode tidak ditemukan. Periksa kembali kode yang Anda simpan.';
-      error.hidden = false;
-      form.querySelector('input').focus();
-    }
-  }
-  if (form.id === 'reply-form' && tracked?.status === 'Perlu informasi') {
+  if (form.id === 'report-form') void handleReport(form);
+  if (form.id === 'tracking-form') void handleTracking(form, data);
+  if (form.id === 'reply-form' && !trackedCode && tracked?.status === 'Perlu informasi') {
     tracked.messages.push({ author: 'Pelapor', text: String(data.get('reply')).trim() });
     changeStatus(tracked, tracked.resumeStatus || 'Diverifikasi');
     announce('Jawaban diterima di demo.');
@@ -577,6 +701,7 @@ document.addEventListener('click', async event => {
   event.preventDefault();
   const name = control.dataset.action;
   if (activePage === 'lapor') {
+    submitError = '';
     syncDraft(main.querySelector('#report-form'));
     if (name === 'previous') step -= 1;
     if (name.startsWith('edit-')) step = Number(name.slice(5));
@@ -588,7 +713,10 @@ document.addEventListener('click', async event => {
     if (name.startsWith('delete-party-')) main.querySelector('[data-action="add-party"]')?.focus();
     if (name.startsWith('delete-file-')) main.querySelector('#evidence')?.focus();
   }
-  if (name === 'track-submitted') { tracked = submitted; go('laporan'); }
+  if (name.startsWith('download-evidence-')) {
+    const index = Number(name.slice('download-evidence-'.length));
+    await downloadEvidence(control, tracked?.attachments?.[index]);
+  }
   if (name === 'example-code') {
     const input = main.querySelector('#tracking-code');
     input.value = trackingExample;
@@ -604,10 +732,7 @@ document.addEventListener('click', async event => {
     }
   }
   if (name === 'download') {
-    const url = URL.createObjectURL(new Blob([`LaporLab (demo)\n${submitted.code}\nKode berlaku selama tab demo tidak dimuat ulang.\n`], { type: 'text/plain' }));
-    const download = Object.assign(document.createElement('a'), { href: url, download: 'laporlab-kode-demo.txt' });
-    download.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadFile(new Blob([`LaporLab\n${submitted.code}\nSimpan kode ini dan jangan bagikan.\n`], { type: 'text/plain' }), 'laporlab-kode.txt');
   }
   if (name === 'queue') { selected = undefined; go('portal'); }
   if (name === 'leave') { staffRole = undefined; selected = undefined; go('petugas'); }
