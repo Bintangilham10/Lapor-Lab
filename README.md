@@ -4,7 +4,7 @@
 
 LaporLab merupakan proyek Kelompok 5 untuk mata kuliah Pendidikan Kewarganegaraan, Program Studi Teknik Komputer, Telkom University. Proyek ini menerapkan kanal pelaporan yang diusulkan dalam artikel *Ketika Kehadiran dan Nilai Dapat Dibeli: Survei Asisten tentang Praktik Suap dan Integritas Akademik dalam Praktikum di Laboratorium Teknik Komputer*.
 
-> **Status proyek: kirim dan lacak laporan tersambung ke PostgreSQL.** Gambar bukti tersimpan privat. Portal petugas dan kode contoh masih memakai data simulasi. Autentikasi petugas dan penanganan laporan yang tersimpan di database adalah tahap berikutnya.
+> **Status proyek: kirim, lacak, dan login petugas tersambung ke PostgreSQL.** Gambar bukti tersimpan privat. Isi antrean petugas dan kode contoh masih memakai data simulasi. Penugasan, pembatasan akses per kasus, dan penanganan laporan dari database adalah tahap berikutnya.
 
 ## Tujuan dan cakupan
 
@@ -323,13 +323,26 @@ npm run dev
 
 Buka **http://127.0.0.1:3000**. Buat laporan dengan data contoh dan gambar JPG, PNG, atau WebP. Simpan kode 32 karakter yang ditampilkan, muat ulang browser, lalu masukkan kode ke **Lacak laporan**. Laporan terhubung ke PostgreSQL dan gambar tersimpan di `storage/uploads/` di luar direktori publik. Jalankan Express untuk mengirim dan melacak laporan; membuka `frontend/index.html` langsung hanya cocok untuk melihat tampilan dan mencoba simulasi petugas.
 
-Untuk mencoba dashboard simulasi, masuk dengan username `admin`, `inti`, atau `pembina`, dan password `laporlab-demo`. Dashboard menampilkan kasus contoh yang terpisah dari laporan yang baru dikirim. Tombol **Gunakan kode contoh** membuka skenario klarifikasi simulasi.
+Untuk mencoba portal petugas, buat akun lokal setelah menjalankan migrasi:
+
+```powershell
+npm run staff:create -- admin admin
+npm run staff:create -- inti inti
+npm run staff:create -- pembina pembina
+```
+
+Argumen pertama adalah username dan argumen kedua adalah peran. Perintah mencetak password acak sekali saat akun dibuat. Setiap password disimpan sebagai hash Argon2id. Akun yang sudah ada dipertahankan. Jalankan `npm run setup:env` pada instalasi lama untuk menambahkan secret sesi, lalu jalankan ulang server agar membaca konfigurasi tersebut.
+
+Setelah masuk, cookie `HttpOnly` mengacu pada sesi di PostgreSQL yang berlaku sampai empat jam. Endpoint sesi membaca ulang peran dan status aktif akun dari database. Antrean dashboard saat ini menampilkan kasus contoh yang terpisah dari laporan yang baru dikirim. Tombol **Gunakan kode contoh** membuka skenario klarifikasi simulasi.
 
 | Endpoint | Isi permintaan |
 | --- | --- |
 | `POST /api/reports` | Multipart dengan kolom JSON `report` dan 1–5 file `images`, maksimal 5 MiB per file. Pengiriman ulang dengan kunci dan isi yang sama mengembalikan kode yang sama. |
 | `POST /api/reports/track` | JSON `{ code }`. Mengembalikan kategori, tanggal kejadian, status, riwayat, hasil, dan daftar lampiran. |
 | `POST /api/reports/attachment` | JSON `{ code, attachmentId }`. Bukti hanya dikirim jika lampiran milik laporan dengan kode tersebut. |
+| `POST /api/staff/login` | JSON `{ username, password }`. Membuka sesi petugas jika akun aktif dan password cocok. |
+| `GET /api/staff/session` | Cookie sesi. Mengembalikan username dan peran akun aktif. |
+| `POST /api/staff/logout` | JSON `{}` dan cookie sesi. Mengakhiri sesi petugas. |
 
 Kode ada di badan permintaan dan hanya hash kode disimpan di database. Pembatasan permintaan berjalan per IP di memori satu proses Express. Simpan volume PostgreSQL beserta folder bukti saat mencadangkan laporan.
 
@@ -384,7 +397,7 @@ package-lock.json            Versi dependensi untuk instalasi konsisten
 | Helmet | Header keamanan HTTP | Digunakan |
 | Zod | Validasi masukan | Terpasang; integrasi fitur menyusul |
 | express-rate-limit | Pembatasan permintaan | Terpasang; konfigurasi menyusul |
-| express-session + connect-pg-simple | Sesi login petugas yang disimpan di PostgreSQL | Terpasang; autentikasi belum tersedia |
+| express-session + connect-pg-simple | Sesi login petugas yang disimpan di PostgreSQL | Digunakan |
 | argon2 | Hash password petugas | Terpasang; autentikasi belum tersedia |
 | Multer | Penerimaan unggahan | Membatasi jumlah dan ukuran gambar bukti |
 

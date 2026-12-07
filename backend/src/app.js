@@ -2,6 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { fileURLToPath } from 'node:url';
 import { reportsRouter } from './routes/reports.js';
+import { staffRouter } from './routes/staff.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -13,6 +14,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.use('/api/reports', reportsRouter);
+app.use('/api/staff', staffRouter);
 
 const animationAssets = {
   'gsap.js': 'gsap/dist/gsap.min.js',

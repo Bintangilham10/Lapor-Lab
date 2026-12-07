@@ -15,6 +15,7 @@
     "db:down": "docker compose stop db",
     "db:check": "node --env-file=.env scripts/check-db.js",
     "db:migrate": "node --env-file=.env scripts/migrate-db.js",
+    "staff:create": "node --env-file=.env scripts/create-staff.js",
     "test": "node --test"
   },
   "dependencies": {

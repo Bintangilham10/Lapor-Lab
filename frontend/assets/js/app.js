@@ -3,7 +3,6 @@ const announcement = document.querySelector('#announcement');
 const menu = document.querySelector('.menu-toggle');
 const categories = ['Dugaan suap atau imbalan', 'Manipulasi presensi', 'Manipulasi nilai', 'Pelanggaran integritas lainnya'];
 const roles = { admin: 'Administrator Lab', inti: 'Divisi Inti', pembina: 'Dosen Pembina' };
-const demoPassword = 'laporlab-demo';
 const parties = ['Asisten', 'Praktikan'];
 const demoCoreAssistant = { name: 'Koordinator Demo', code: 'AST-03' };
 const trackingExample = '7Q4M-9R2X-6W8N';
@@ -24,6 +23,9 @@ let requestKey;
 let sendingReport = false;
 let submitError = '';
 let staffRole;
+let staffUsername;
+let checkingStaffSession = false;
+let staffMessage = '';
 let selected;
 let caseFilter = '';
 let activePage;
@@ -71,8 +73,8 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
 })[char]);
 
 function field(name, label, value = '', options = {}) {
-  const { type = 'text', required = false, placeholder = '', help = '', max = 160 } = options;
-  const attrs = `id="${name}" name="${name}" ${required ? 'required' : ''} ${help ? `aria-describedby="${name}-hint"` : ''}`;
+  const { type = 'text', required = false, placeholder = '', help = '', max = 160, autocomplete = '' } = options;
+  const attrs = `id="${name}" name="${name}" ${required ? 'required' : ''} ${help ? `aria-describedby="${name}-hint"` : ''} ${autocomplete ? `autocomplete="${autocomplete}"` : ''}`;
   const hint = help ? `<p class="hint" id="${name}-hint">${escape(help)}</p>` : '';
   const control = type === 'textarea'
     ? `<textarea ${attrs} maxlength="${max}" placeholder="${escape(placeholder)}">${escape(value)}</textarea>`
@@ -104,7 +106,7 @@ function show(focus = true) {
   const views = { beranda, panduan, lapor: reportForm, diterima, lacak, laporan: trackDetail, petugas: staffEntry, portal };
   activePage = Object.hasOwn(views, page) ? page : 'beranda';
   menu.setAttribute('aria-expanded', 'false');
-  const inPortal = activePage === 'portal' && Boolean(staffRole);
+  const inPortal = activePage === 'portal' && Boolean(staffRole) && !checkingStaffSession;
   document.querySelector('#site-header').hidden = inPortal;
   document.querySelector('#site-footer').hidden = inPortal;
   document.querySelector('#staff-nav-link').href = staffRole ? '#portal' : '#petugas';
@@ -311,19 +313,17 @@ function storedReportDetail() {
 }
 
 function staffEntry() {
+  if (checkingStaffSession) return '<div class="content"><h1>Portal petugas</h1><p role="status">Memeriksa sesi petugas…</p></div>';
   return `<div class="content"><div class="back-nav">${link('Kembali ke beranda', 'beranda', 'secondary')}</div><div class="form-layout">
     <section class="panel dark"><h2>Penanganan laporan</h2><p>Administrator memeriksa kelengkapan, Divisi Inti menindaklanjuti, dan dosen pembina menangani eskalasi.</p></section>
     <section class="panel stack"><h1>Masuk ke portal petugas</h1>
-      <form id="staff-form" autocomplete="off">
-        ${field('username', 'Username', '', { required: true, max: 40 })}
-        ${field('password', 'Password', '', { type: 'password', required: true, max: 100 })}
-        <p class="error" id="staff-error" role="alert" hidden></p>
+      <form id="staff-form">
+        ${field('username', 'Username', '', { required: true, max: 40, autocomplete: 'username' })}
+        ${field('password', 'Password', '', { type: 'password', required: true, max: 100, autocomplete: 'current-password' })}
+        <p class="error" id="staff-error" role="alert" ${staffMessage ? '' : 'hidden'}>${escape(staffMessage)}</p>
+        <p class="hint" id="staff-progress" role="status" hidden>Sedang masuk…</p>
         <div><button class="button">Masuk</button></div>
       </form>
-      <details><summary>Akun simulasi</summary>
-        <p>Gunakan username sesuai peran dan password <code>${demoPassword}</code>.</p>
-        <ul>${Object.entries(roles).map(([username, role]) => `<li>${role}: <code>${username}</code></li>`).join('')}</ul>
-      </details>
     </section>
   </div></div>`;
 }
@@ -338,20 +338,22 @@ function visibleCases() {
 }
 
 function portal() {
-  if (!staffRole) return staffEntry();
+  if (!staffRole || checkingStaffSession) return staffEntry();
   const report = visibleCases().find(item => item.id === selected);
   return `<div class="portal">
     <aside class="portal-sidebar">
       <a href="#beranda" class="brand">LaporLab</a>
-      <p>Laboratorium Demo<br>${roles[staffRole]}</p>
+      <p>${escape(staffUsername)}<br>${roles[staffRole]}</p>
       <nav aria-label="Navigasi petugas">
         <a href="#portal" data-action="queue" ${report ? '' : 'aria-current="page"'}>Antrean laporan</a>
         <a href="#petugas" data-action="leave">Keluar</a>
       </nav>
-      <p>Akun simulasi</p>
+      <p>Kasus simulasi</p>
     </aside>
     <div class="portal-main">
       <div class="back-nav">${report ? action('Kembali ke antrean', 'queue', 'secondary') : link('Kembali ke beranda', 'beranda', 'secondary')}</div>
+      ${staffMessage ? `<p class="error" role="alert">${escape(staffMessage)}</p>` : ''}
+      <p class="hint">Antrean ini menampilkan kasus simulasi.</p>
       ${report ? caseDetail(report) : queue()}
     </div>
   </div>`;
@@ -493,13 +495,11 @@ function textIsValid(control) {
   return true;
 }
 
-async function request(path, body, json = false) {
+async function fetchApi(path, options = {}) {
   let response;
   try {
-    response = await fetch(`api/reports${path}`, {
-      method: 'POST',
-      ...(json ? { headers: { 'Content-Type': 'application/json' } } : {}),
-      body: json ? JSON.stringify(body) : body,
+    response = await fetch(path, {
+      ...options,
       signal: AbortSignal.timeout(45_000),
     });
   } catch {
@@ -507,9 +507,88 @@ async function request(path, body, json = false) {
   }
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || 'Permintaan belum berhasil. Coba lagi.');
+    throw Object.assign(new Error(error.message || 'Permintaan belum berhasil. Coba lagi.'), { status: response.status });
   }
   return response;
+}
+
+function postJson(path, data) {
+  return fetchApi(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+
+async function restoreStaffSession() {
+  if (checkingStaffSession) {
+    show(false);
+    return;
+  }
+  checkingStaffSession = true;
+  staffMessage = '';
+  show(false);
+  try {
+    const account = await (await fetchApi('api/staff/session')).json();
+    staffRole = account.role;
+    staffUsername = account.username;
+  } catch (error) {
+    staffRole = undefined;
+    staffUsername = undefined;
+    selected = undefined;
+    caseFilter = '';
+    if (error.status !== 401) staffMessage = error.message;
+  } finally {
+    checkingStaffSession = false;
+  }
+  if (staffRole && activePage === 'petugas') go('portal');
+  else if (['petugas', 'portal'].includes(activePage)) show();
+  else document.querySelector('#staff-nav-link').href = staffRole ? '#portal' : '#petugas';
+}
+
+async function loginStaff(form, data) {
+  const button = form.querySelector('button[type="submit"], button:not([type])');
+  if (button.disabled) return;
+  const progress = form.querySelector('#staff-progress');
+  const feedback = form.querySelector('#staff-error');
+  button.disabled = true;
+  feedback.hidden = true;
+  progress.hidden = false;
+  try {
+    const account = await (await postJson('api/staff/login', {
+      username: data.get('username'), password: data.get('password'),
+    })).json();
+    staffRole = account.role;
+    staffUsername = account.username;
+    staffMessage = '';
+    selected = undefined;
+    caseFilter = '';
+    if (['petugas', 'portal'].includes(activePage)) go('portal');
+    else document.querySelector('#staff-nav-link').href = '#portal';
+  } catch (error) {
+    feedback.textContent = error.message;
+    feedback.hidden = false;
+    const password = form.querySelector('#password');
+    password.value = '';
+    password.focus();
+  } finally {
+    button.disabled = false;
+    progress.hidden = true;
+  }
+}
+
+async function logoutStaff(control) {
+  if (control.getAttribute('aria-disabled') === 'true') return;
+  control.setAttribute('aria-disabled', 'true');
+  try {
+    await postJson('api/staff/logout', {});
+    staffRole = undefined;
+    staffUsername = undefined;
+    staffMessage = '';
+    selected = undefined;
+    go('petugas');
+  } catch (error) {
+    staffMessage = error.message;
+    if (activePage === 'portal') show(false);
+  } finally {
+    control.removeAttribute('aria-disabled');
+  }
 }
 
 async function handleReport(form) {
@@ -545,7 +624,7 @@ async function handleReport(form) {
   submitError = '';
   show();
   try {
-    submitted = await (await request('', body)).json();
+    submitted = await (await fetchApi('api/reports', { method: 'POST', body })).json();
     draft = newDraft();
     requestKey = undefined;
     step = 0;
@@ -583,7 +662,7 @@ async function handleTracking(form, data) {
   progress.hidden = false;
   buttons.forEach(button => { button.disabled = true; });
   try {
-    const result = await (await request('/track', { code }, true)).json();
+    const result = await (await postJson('api/reports/track', { code })).json();
     if (!form.isConnected) return;
     tracked = result;
     trackedCode = code;
@@ -611,7 +690,7 @@ async function downloadEvidence(control, file) {
   errorLabel.hidden = true;
   control.disabled = true;
   try {
-    const response = await request('/attachment', { code: trackedCode, attachmentId: file.id }, true);
+    const response = await postJson('api/reports/attachment', { code: trackedCode, attachmentId: file.id });
     downloadFile(await response.blob(), file.filename);
     announce('Gambar bukti siap diunduh.');
   } catch (error) {
@@ -678,20 +757,7 @@ document.addEventListener('submit', event => {
     announce('Jawaban diterima di demo.');
     show();
   }
-  if (form.id === 'staff-form') {
-    const username = String(data.get('username')).trim().toLowerCase();
-    if (!Object.hasOwn(roles, username) || data.get('password') !== demoPassword) {
-      const error = form.querySelector('#staff-error');
-      error.textContent = 'Username atau password salah. Periksa akun simulasi yang tersedia.';
-      error.hidden = false;
-      form.querySelector('#password').focus();
-      return;
-    }
-    staffRole = username;
-    selected = undefined;
-    caseFilter = '';
-    go('portal');
-  }
+  if (form.id === 'staff-form') void loginStaff(form, data);
   if (form.id === 'staff-action-form') saveStaffAction(form, data);
 });
 
@@ -735,7 +801,7 @@ document.addEventListener('click', async event => {
     downloadFile(new Blob([`LaporLab\n${submitted.code}\nSimpan kode ini dan jangan bagikan.\n`], { type: 'text/plain' }), 'laporlab-kode.txt');
   }
   if (name === 'queue') { selected = undefined; go('portal'); }
-  if (name === 'leave') { staffRole = undefined; selected = undefined; go('petugas'); }
+  if (name === 'leave') await logoutStaff(control);
   if (name.startsWith('open-')) { selected = name.slice(5); show(); }
   if (name === 'cancel-dialog') main.querySelector('dialog').close();
   if (['ask', 'note', 'close-case', 'resolve'].includes(name)) openStaffDialog(name);
@@ -755,7 +821,12 @@ document.addEventListener('click', async event => {
   }
 });
 
-window.addEventListener('hashchange', show);
+function renderRoute(focus = true) {
+  if (['#petugas', '#portal'].includes(location.hash)) void restoreStaffSession();
+  else show(focus);
+}
+
+window.addEventListener('hashchange', renderRoute);
 menu.addEventListener('click', () => {
   menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') === 'false'));
 });
@@ -771,4 +842,4 @@ document.querySelector('#main-nav').addEventListener('click', event => {
     if (menu.offsetWidth) menu.focus();
   }
 });
-show(false);
+renderRoute(false);
