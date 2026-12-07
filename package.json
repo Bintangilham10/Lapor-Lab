@@ -16,6 +16,7 @@
     "db:check": "node --env-file=.env scripts/check-db.js",
     "db:migrate": "node --env-file=.env scripts/migrate-db.js",
     "staff:create": "node --env-file=.env scripts/create-staff.js",
+    "staff:alias": "node --env-file=.env scripts/add-staff-alias.js",
     "test": "node --test"
   },
   "dependencies": {

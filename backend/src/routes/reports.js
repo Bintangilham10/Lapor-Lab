@@ -1,14 +1,13 @@
 import { createHash } from 'node:crypto';
 import { mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
 import { z } from 'zod';
 import { pool } from '../config/database.js';
+import { downloadReportFile, reportUploadDirectory as uploads } from '../services/report-files.js';
 
-const uploads = fileURLToPath(new URL('../../../storage/uploads/', import.meta.url));
 const router = Router();
 const maxFiles = 5;
 const maxBytes = 5 * 1024 * 1024;
@@ -181,13 +180,7 @@ router.post('/attachment', limit(30), async (req, res, next) => {
     WHERE a.id = $1 AND r.tracking_code_hash = $2`, [result.data.attachmentId, digest(result.data.code)]);
   if (!file) return notFound(res);
 
-  res.download(file.storage_key, file.original_filename, {
-    root: uploads,
-    headers: { 'Content-Type': file.media_type, 'Cache-Control': 'no-store' },
-    acceptRanges: false,
-    lastModified: false,
-  }, error => {
-    if (!error) return;
+  downloadReportFile(res, file, error => {
     if (!res.headersSent && error.status === 404) return notFound(res);
     next(error);
   });

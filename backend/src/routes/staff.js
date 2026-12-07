@@ -6,6 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { pool } from '../config/database.js';
 import { requireStaff, staffCookieName, staffCookieOptions, staffRoles, staffSession } from '../middleware/staff-session.js';
+import { staffReportsRouter } from './staff-reports.js';
 
 const router = Router();
 const credentials = z.strictObject({
@@ -61,5 +62,7 @@ router.post('/logout', requireJson, async (req, res) => {
   await promisify(req.session.destroy).call(req.session);
   res.clearCookie(staffCookieName, staffCookieOptions).status(204).end();
 });
+
+router.use('/reports', staffReportsRouter);
 
 export { router as staffRouter };
