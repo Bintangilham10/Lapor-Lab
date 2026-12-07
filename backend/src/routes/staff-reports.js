@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool } from '../config/database.js';
 import { requireStaff, staffRoles } from '../middleware/staff-session.js';
 import { downloadReportFile } from '../services/report-files.js';
+import { conversationColumns } from '../services/report-conversation.js';
 
 const router = Router();
 const uuid = z.uuid();
@@ -19,6 +20,8 @@ const actionInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('escalate'), assigneeId: uuid, reason }),
   z.strictObject({ action: z.literal('close'), reason }),
   z.strictObject({ action: z.literal('resolve'), reason }),
+  z.strictObject({ action: z.literal('request-info'), text: reason }),
+  z.strictObject({ action: z.literal('note'), text: reason }),
 ]);
 
 const visibleReport = `route.role = $2
@@ -51,11 +54,14 @@ async function accessibleReport(db, staff, id) {
 
 function allowedActions(report, staff) {
   if (report.status === 'received') return staff.role === 'inti' ? [] : ['verify'];
-  if (report.status === 'under_review' && staff.role === 'admin') return ['assign', 'escalate', 'close'];
-  if (report.status === 'under_review' && staff.role === 'pembina') return ['assign'];
+  if (report.status === 'under_review' && staff.role === 'admin') return ['request-info', 'note', 'assign', 'escalate', 'close'];
+  if (report.status === 'under_review' && staff.role === 'pembina') return ['request-info', 'note', 'assign'];
   if (report.status === 'in_progress' && staff.role !== 'admin') {
-    if (report.assigneeId === staff.id) return ['assign', 'resolve'];
+    if (report.assigneeId === staff.id) return ['request-info', 'note', 'assign', 'resolve'];
     if (!report.assigneeId) return ['assign'];
+  }
+  if (report.status === 'needs_information' && (report.assigneeId === staff.id || (!report.assigneeId && staff.role !== 'inti'))) {
+    return ['note'];
   }
   return [];
 }
@@ -92,20 +98,25 @@ router.get('/:reportId', async (req, res) => {
   const report = await accessibleReport(pool, req.staff, result.data);
   if (!report) return notFound(res);
   const actions = allowedActions(report, req.staff);
-  const [parties, files, history, activity, assignees, escalationAssignees] = await Promise.all([
+  const [parties, files, history, activity, assignees, escalationAssignees, conversation, notes] = await Promise.all([
     pool.query('SELECT kind, identification, identity_unknown AS unknown FROM report_parties WHERE report_id = $1 ORDER BY position', [report.id]),
-    pool.query('SELECT id, original_filename AS filename FROM report_attachments WHERE report_id = $1 ORDER BY created_at, id', [report.id]),
+    pool.query('SELECT id, original_filename AS filename, message_id AS "messageId" FROM report_attachments WHERE report_id = $1 ORDER BY created_at, id', [report.id]),
     pool.query('SELECT status, changed_at AS "changedAt" FROM report_status_history WHERE report_id = $1 ORDER BY id', [report.id]),
     pool.query(`SELECT a.action, a.reason, actor.username AS actor, assignee.username AS assignee, a.created_at AS "createdAt"
       FROM report_staff_actions a JOIN staff_accounts actor ON actor.id = a.actor_id
       LEFT JOIN staff_accounts assignee ON assignee.id = a.assignee_id WHERE a.report_id = $1 ORDER BY a.id`, [report.id]),
     actions.includes('assign') ? eligibleStaff(pool, report.id, assignmentRole(req.staff, 'assign')) : [],
     actions.includes('escalate') ? eligibleStaff(pool, report.id, 'pembina') : [],
+    pool.query(`SELECT ${conversationColumns} FROM reports r WHERE r.id = $1`, [report.id]),
+    pool.query(`SELECT n.body AS text, n.created_at AS "createdAt", a.username AS author
+      FROM report_internal_notes n JOIN staff_accounts a ON a.id = n.staff_id
+      WHERE n.report_id = $1 ORDER BY n.created_at, n.id`, [report.id]),
   ]);
   // A case routed to another role during the reads must not return its details.
   if (!await accessibleReport(pool, req.staff, report.id)) return notFound(res);
   res.json({ ...report, parties: parties.rows, files: files.rows, history: history.rows, activity: activity.rows,
-    actions, assignees, escalationAssignees });
+    messages: conversation.rows[0]?.messages ?? [], pendingRequestId: conversation.rows[0]?.pendingRequestId ?? null,
+    notes: notes.rows, actions, assignees, escalationAssignees });
 });
 
 router.get('/:reportId/attachments/:attachmentId', async (req, res, next) => {
@@ -123,6 +134,17 @@ router.get('/:reportId/attachments/:attachmentId', async (req, res, next) => {
 });
 
 async function applyAction(client, report, staff, input) {
+  if (input.action === 'note') {
+    await client.query('INSERT INTO report_internal_notes (report_id, staff_id, body) VALUES ($1, $2, $3)',
+      [report.id, staff.id, input.text]);
+    return true;
+  }
+  if (input.action === 'request-info') {
+    await client.query(`INSERT INTO report_messages (report_id, staff_id, body, resume_status)
+      VALUES ($1, $2, $3, $4)`, [report.id, staff.id, input.text, report.status]);
+    await client.query("UPDATE reports SET status = 'needs_information' WHERE id = $1", [report.id]);
+    return true;
+  }
   if (input.action === 'verify') {
     await client.query("UPDATE reports SET status = 'under_review' WHERE id = $1", [report.id]);
   } else if (input.action === 'assign' || input.action === 'escalate') {

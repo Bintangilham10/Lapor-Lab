@@ -18,6 +18,7 @@ let draft = newDraft();
 let submitted;
 let tracked;
 let trackedCode;
+let replyAttempt;
 let requestKey;
 let sendingReport = false;
 let submitError = '';
@@ -252,9 +253,30 @@ function badge(status) {
   return `<span class="badge ${tone}">${escape(status)}</span>`;
 }
 
-function thread(report) {
-  if (!report.messages.length) return '<p class="muted">Belum ada pesan untuk pelapor.</p>';
-  return report.messages.map(message => `<div class="message"><strong>${escape(message.author)}</strong><p>${escape(message.text)}</p></div>`).join('');
+function thread(report, internal = false) {
+  if (!report.messages.length) return `<p class="muted">${internal ? 'Belum ada catatan internal.' : 'Belum ada pesan untuk pelapor.'}</p>`;
+  return report.messages.map(message => {
+    const author = internal ? message.author : ({ staff: 'Petugas', reporter: 'Pelapor' }[message.author] ?? message.author);
+    const date = message.createdAt ? ` · ${escape(formatMessageTime(message.createdAt))}` : '';
+    return `<div class="message"><strong>${escape(author)}</strong>${date ? `<span class="hint">${date}</span>` : ''}<p>${escape(message.text)}</p></div>`;
+  }).join('');
+}
+
+function formatMessageTime(value) {
+  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+}
+
+function clarificationForm() {
+  return `<form id="stored-reply-form">
+    ${field('reply', 'Jawaban klarifikasi (wajib)', '', { type: 'textarea', required: true, max: 1600 })}
+    <div class="field"><label for="reply-images">Gambar tambahan (opsional)</label>
+      <p class="hint" id="reply-images-hint">Maksimal lima gambar JPG, PNG, atau WebP. Maksimal 5 MiB per gambar.</p>
+      <input id="reply-images" name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="reply-images-hint reply-error">
+    </div>
+    <p class="error" id="reply-error" role="alert" hidden></p>
+    <p class="hint" id="reply-progress" role="status" hidden>Sedang mengirim jawaban…</p>
+    <div><button class="button" type="submit">Kirim jawaban</button></div>
+  </form>`;
 }
 
 function unavailable(message, page, label) {
@@ -280,14 +302,16 @@ function storedReportDetail() {
     <div class="case-layout">
       <section class="panel stack"><h2>Ringkasan laporan</h2>
         <p>${escape(categories[categoryKeys.indexOf(tracked.category)])} · ${escape(formatDate(tracked.date))}${tracked.approximate ? ' (perkiraan)' : ''}</p>
+        <h2>Percakapan dengan petugas</h2>${thread(tracked)}
+        ${tracked.pendingRequestId ? clarificationForm() : `<div>${action('Perbarui status', 'refresh-tracking', 'secondary')}</div><p class="error" id="refresh-error" role="alert" hidden></p>`}
         <h2>Hasil penanganan</h2><p>${escape(tracked.outcome || 'Belum ada hasil penanganan.')}</p>
         <h2>Gambar bukti</h2>
         <ul class="files" aria-label="Gambar bukti">${tracked.attachments.map((file, index) =>
-          `<li><span>${escape(file.filename)}</span>${action(`Unduh gambar ${index + 1}`, `download-evidence-${index}`, 'secondary')}</li>`).join('')}</ul>
+          `<li><span>${escape(file.filename)}${file.messageId ? ' · Bukti tambahan' : ''}</span>${action(`Unduh gambar ${index + 1}`, `download-evidence-${index}`, 'secondary')}</li>`).join('')}</ul>
         <p class="error" id="attachment-error" role="alert" hidden></p>
       </section>
       <aside class="panel"><h2>Riwayat penanganan</h2><ol class="timeline">${tracked.history.map(event =>
-        `<li><strong>${escape(reportStatuses[event.status])}</strong><br><span class="hint">${escape(new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(event.changedAt)))}</span></li>`).join('')}</ol></aside>
+        `<li><strong>${escape(reportStatuses[event.status])}</strong><br><span class="hint">${escape(formatMessageTime(event.changedAt))}</span></li>`).join('')}</ol></aside>
     </div></div>`;
 }
 
@@ -372,7 +396,11 @@ function caseDetail(report) {
     <div class="case-layout">
       <section class="panel stack"><h2>Kronologi dan bukti</h2>${summary(details)}
       <h2>Unduh gambar bukti</h2><ul class="files">${report.files.map((file, index) =>
-        `<li><span>${escape(file.filename)}</span>${action('Unduh gambar', `staff-file-${index}`, 'secondary')}</li>`).join('')}</ul>
+        `<li><span>${escape(file.filename)}${file.messageId ? ' · Bukti tambahan' : ''}</span>${action('Unduh gambar', `staff-file-${index}`, 'secondary')}</li>`).join('')}</ul>
+      <h2>Percakapan dengan pelapor</h2>${thread(report)}
+      ${report.pendingRequestId ? '<p class="notice warning">Menunggu jawaban pelapor.</p>' : ''}
+      <h2>Catatan internal</h2><p class="hint">Hanya dapat dibaca petugas yang berwenang menangani laporan ini.</p>
+      ${thread({ messages: report.notes }, true)}
       <h2>Riwayat status</h2><ol>${report.history.map(event => `<li>${escape(reportStatuses[event.status])} · ${escape(formatDate(event.changedAt))}</li>`).join('')}</ol>
       <h2>Tindakan tercatat</h2>${report.activity.length ? `<ol>${report.activity.map(event =>
         `<li>${staffActionText[event.action]} · ${escape(event.actor)}${event.assignee ? ` menugaskan ${escape(event.assignee)}` : ''}${event.reason ? `<p>${escape(event.reason)}</p>` : ''}</li>`).join('')}</ol>` : '<p>Belum ada tindakan petugas.</p>'}
@@ -380,6 +408,7 @@ function caseDetail(report) {
       <aside class="panel stack"><h2>Tindakan petugas</h2>
         <p class="hint">Penanggung jawab utama<br><strong>${escape(report.assignee || 'Belum ditugaskan')}</strong></p>
         ${staffActions(report)}
+        <div>${action('Perbarui laporan', 'reload-staff', 'secondary')}</div>
       </aside>
     </div>`;
 }
@@ -387,6 +416,7 @@ function caseDetail(report) {
 const staffActionText = {
   verify: 'Mulai verifikasi', assign: 'Tetapkan penanggung jawab', escalate: 'Alihkan ke dosen pembina',
   close: 'Tutup administratif', resolve: 'Selesaikan penanganan',
+  'request-info': 'Minta klarifikasi', note: 'Tambah catatan internal',
 };
 
 function staffActions(report) {
@@ -408,11 +438,15 @@ function openStaffDialog(kind) {
   if (!staffDetail?.actions.includes(kind) || main.querySelector('dialog')) return;
   const candidates = kind === 'escalate' ? staffDetail.escalationAssignees : staffDetail.assignees;
   const assigning = kind === 'assign' || kind === 'escalate';
-  const label = { escalate: 'Alasan pengalihan (internal)', close: 'Alasan yang dapat dibaca pelapor', resolve: 'Hasil yang dapat dibaca pelapor' }[kind];
+  const label = {
+    escalate: 'Alasan pengalihan (internal)', close: 'Alasan yang dapat dibaca pelapor', resolve: 'Hasil yang dapat dibaca pelapor',
+    'request-info': 'Pertanyaan yang dapat dibaca pelapor', note: 'Catatan untuk petugas saja',
+  }[kind];
+  const textField = ['request-info', 'note'].includes(kind) ? 'text' : 'reason';
   main.insertAdjacentHTML('beforeend', `<dialog aria-labelledby="dialog-title"><form id="staff-action-form" data-kind="${kind}">
       <h2 id="dialog-title">${staffActionText[kind]}</h2>
       ${assigning ? `<div class="field"><label for="staff-assignee">Penanggung jawab</label><div class="select"><select id="staff-assignee" name="assigneeId" required><option value="">Pilih petugas</option>${candidates.map(person => `<option value="${escape(person.id)}">${escape(person.username)}</option>`).join('')}</select></div></div>` : ''}
-      ${label ? field('reason', label, '', { type: 'textarea', required: true, max: 1600 }) : ''}
+      ${label ? field(textField, label, '', { type: 'textarea', required: true, max: 1600 }) : ''}
       <p class="error" role="alert" hidden></p>
       <div class="actions">${action('Batal', 'cancel-dialog', 'secondary')}<button class="button">Simpan tindakan</button></div>
     </form></dialog>`);
@@ -471,6 +505,10 @@ async function fetchApi(path, options = {}) {
 
 function postJson(path, data) {
   return fetchApi(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+}
+
+function randomRequestKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 function clearStaffReports() {
@@ -663,7 +701,7 @@ async function handleReport(form) {
     show();
     return;
   }
-  requestKey ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+  requestKey ||= randomRequestKey();
   const body = new FormData();
   body.append('report', JSON.stringify({
     requestKey, reporterKind: draft.type === 'Asisten Laboratorium' ? 'assistant' : 'participant',
@@ -739,6 +777,71 @@ function downloadFile(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function sendClarificationReply(form, data) {
+  if (!trackedCode || !tracked?.pendingRequestId || form.getAttribute('aria-busy') === 'true') return;
+  const files = [...form.querySelector('#reply-images').files];
+  const errorLabel = form.querySelector('#reply-error');
+  if (!validImages(files)) {
+    errorLabel.textContent = 'Pilih maksimal lima gambar JPG, PNG, atau WebP, masing-masing maksimal 5 MiB.';
+    errorLabel.hidden = false;
+    form.querySelector('#reply-images').focus();
+    return;
+  }
+
+  const requestId = tracked.pendingRequestId;
+  if (replyAttempt?.id !== requestId) replyAttempt = { id: requestId, key: randomRequestKey() };
+  const attempt = replyAttempt;
+  const body = new FormData();
+  body.append('reply', JSON.stringify({ code: trackedCode, requestId, requestKey: attempt.key, text: data.get('reply') }));
+  for (const file of files) body.append('images', file);
+
+  const controls = [...form.elements];
+  const progress = form.querySelector('#reply-progress');
+  controls.forEach(control => { control.disabled = true; });
+  form.setAttribute('aria-busy', 'true');
+  progress.hidden = false;
+  errorLabel.hidden = true;
+  try {
+    const report = await (await fetchApi('api/reports/reply', { method: 'POST', body })).json();
+    if (replyAttempt === attempt) replyAttempt = undefined;
+    if (!form.isConnected) return;
+    tracked = report;
+    announce('Jawaban diterima dan status laporan diperbarui.');
+    show();
+  } catch (error) {
+    errorLabel.textContent = `${error.message} Jawaban dan gambar tetap ada di formulir.`;
+    errorLabel.hidden = false;
+  } finally {
+    controls.forEach(control => { control.disabled = false; });
+    form.removeAttribute('aria-busy');
+    progress.hidden = true;
+  }
+}
+
+async function refreshTracking(control) {
+  if (!trackedCode || control.disabled) return;
+  const feedback = main.querySelector('#refresh-error');
+  feedback.hidden = true;
+  control.disabled = true;
+  try {
+    const report = await (await postJson('api/reports/track', { code: trackedCode })).json();
+    if (!control.isConnected) return;
+    tracked = report;
+    announce('Status laporan diperbarui.');
+    show();
+  } catch (error) {
+    feedback.textContent = error.message;
+    feedback.hidden = false;
+  } finally {
+    control.disabled = false;
+  }
+}
+
+function validImages(files, alreadySelected = 0) {
+  return alreadySelected + files.length <= 5 && files.every(file =>
+    ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) && file.size > 0 && file.size <= maxImageSize);
+}
+
 async function downloadEvidence(control, file) {
   if (!trackedCode || !file || control.disabled) return;
   const errorLabel = main.querySelector('#attachment-error');
@@ -784,10 +887,7 @@ document.addEventListener('change', event => {
     syncDraft(input.form);
     const files = [...input.files];
     if (!files.length) return;
-    const images = files.every(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type));
-    const sizesAccepted = files.every(file => file.size > 0 && file.size <= maxImageSize);
-    const countAccepted = draft.files.length + files.length <= 5;
-    if (images && sizesAccepted && countAccepted) {
+    if (validImages(files, draft.files.length)) {
       draft.files.push(...files);
       show(false);
       main.querySelector('#evidence').focus();
@@ -807,6 +907,7 @@ document.addEventListener('submit', event => {
   const data = new FormData(form);
   if (form.id === 'report-form') void handleReport(form);
   if (form.id === 'tracking-form') void handleTracking(form, data);
+  if (form.id === 'stored-reply-form') void sendClarificationReply(form, data);
   if (form.id === 'reply-form' && !trackedCode && tracked?.status === 'Perlu informasi') {
     tracked.messages.push({ author: 'Pelapor', text: String(data.get('reply')).trim() });
     changeStatus(tracked, 'Ditindaklanjuti');
@@ -840,6 +941,7 @@ document.addEventListener('click', async event => {
     const index = Number(name.slice('download-evidence-'.length));
     await downloadEvidence(control, tracked?.attachments?.[index]);
   }
+  if (name === 'refresh-tracking') await refreshTracking(control);
   if (name === 'example-code') {
     const input = main.querySelector('#tracking-code');
     input.value = trackingExample;
