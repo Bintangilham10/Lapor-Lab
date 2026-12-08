@@ -1,7 +1,6 @@
 ﻿/* LaporLab
    Arah: tenang, teliti, melindungi. Dunia: meja kerja lab Teknik Komputer selepas praktikum.
-   Ciri khas: status sebagai jalur sirkuit dengan pad. Aksen: hijau solder-mask #17624f.
-   Disusun dengan proses unslop oleh Damir Sokolovsky (@heydamir), CC BY 4.0. */
+   Ciri khas: status sebagai jalur sirkuit dengan pad. Aksen: hijau solder-mask #17624f. */
 
 @font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('../vendor/fonts/plex-sans-400.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('../vendor/fonts/plex-sans-500.woff2') format('woff2'); }
