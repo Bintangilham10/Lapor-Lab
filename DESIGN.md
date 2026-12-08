@@ -1,30 +1,53 @@
 # Arah desain LaporLab
 
-Sumber: konsep pengguna dan alur di README, arah visual awal `docs/ui-ux.md`, serta izin revisi pada 6 Desember 2026. Ini arah kerja untuk draft, belum identitas resmi laboratorium atau kampus.
+Sumber: konsep pengguna dan alur di README, arah visual awal `docs/ui-ux.md`, izin revisi pada 6 Desember 2026, dan redesain antarmuka pada 8 Desember 2026 dengan proses unslop karya Damir Sokolovsky (CC BY 4.0). Ini arah kerja untuk purwarupa, belum identitas resmi laboratorium atau kampus.
 
-Reading this as: portal pelaporan praktikum untuk praktikan, asisten, dan petugas lab, dengan bahasa visual layanan yang tenang dan berorientasi tugas, dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+## Arah
+
+| | |
+| --- | --- |
+| Produk | Kanal pelaporan suap kehadiran dan nilai untuk praktikan dan asisten Lab Teknik Komputer, beserta portal penanganan bagi petugas |
+| Karakter | Tenang, teliti, melindungi |
+| Dunia | Meja kerja lab selepas praktikum: papan klip absensi, PCB hijau, osiloskop di latar |
+| Momen | Adegan hero dengan pratinjau kartu perkembangan laporan yang naik dari tepi bawah, dan tanda terima dengan kode pelacakan dalam grup huruf mono |
+| Ciri khas | Status ditampilkan sebagai jalur sirkuit dengan pad solder: Diterima, Diverifikasi, Ditindaklanjuti, lalu Selesai atau Ditutup |
+
+Ciri khas hanya muncul di tempat status dibaca: pelacakan pelapor, detail kasus petugas, langkah formulir, dan alur Cara kerja di beranda.
+
+## Token
+
+| Bagian | Nilai |
+| --- | --- |
+| Latar dan permukaan | `#f6f6f3` latar, `#ffffff` permukaan, `#efefeb` naik, `#f2f2ee` cekung |
+| Garis | Teks gelap dengan opasitas 9% untuk pemisah, 16% untuk batas yang perlu terlihat, `#8d928e` untuk input |
+| Teks | `#171a18` utama, `#4e5450` sekunder, `#6b706c` redup |
+| Aksen | Hijau solder-mask `#17624f`, hover `#114f40`, tinta `#134c3e`, latar lembut `#e6efea` |
+| Status | Biru redup untuk Diverifikasi, kuning tanah untuk Perlu informasi, hijau untuk Ditindaklanjuti dan Selesai, abu untuk Ditutup; setiap status tetap berlabel teks |
+| Huruf | IBM Plex Sans untuk antarmuka, IBM Plex Mono untuk kode, ID, waktu, dan ukuran berkas; bobot 400, 500, dan 600 |
+| Jarak | Kelipatan 4 px; langkah 2 px hanya untuk penyesuaian di dalam kontrol kecil |
+| Radius | 6, 10, 16, dan 20 px; radius dalam sama dengan radius luar dikurangi jarak di antaranya |
+| Gerak | Satu kurva `cubic-bezier(0.22, 1, 0.36, 1)`; 150 ms untuk hover, 200 ms untuk menu dan dialog, 440 ms untuk kemunculan halaman |
 
 ## Keputusan dan alasan
 
 | Keputusan | Alasan |
 | --- | --- |
-| Hijau tua dan putih tetap digunakan | Menjaga kesinambungan rancangan yang sudah ditinjau tanpa menciptakan identitas baru |
-| Hijau untuk tindakan utama | Membantu menemukan langkah selanjutnya di antara informasi kasus |
-| Aksen hijau muda hanya untuk pilihan aktif | Memisahkan posisi navigasi, bukan menghias semua komponen |
-| Nama LaporLab sebagai teks | Belum ada logo yang disetujui; simbol perisai bukan janji keamanan |
-| Arial / sans-serif sistem | Teks formulir mudah dibaca, dapat dirender lokal, dan tidak bergantung font eksternal |
+| Satu aksen hijau, permukaan netral | Hijau menandai tindakan utama, pilihan aktif, dan tahap yang sudah dilalui. Permukaan tetap netral karena petugas membaca kasus dalam waktu lama |
+| IBM Plex disajikan dari server sendiri | Karakternya teknis dan cocok dengan lab. Font tidak diambil dari layanan pihak ketiga agar alamat IP pelapor tidak ikut terkirim |
+| Ikon Lucide, garis 1,5, ukuran 16 atau 18 px | Satu set ikon dengan warna mengikuti teks, tanpa emoji |
+| Gambar hero meja praktikum tanpa orang | Menunjukkan tempat kejadian yang dilaporkan tanpa menampilkan atau menuduh siapa pun |
+| Pratinjau di hero berlabel "Contoh tampilan" | Pengunjung melihat produk yang sebenarnya, dan data contoh tidak dikira laporan asli |
+| Kode pelacakan dalam grup empat karakter | Kode 32 karakter lebih mudah dibaca, dicatat, dan dicocokkan; pelacakan menerima kode dengan spasi atau tanda hubung |
 | Beranda menampilkan tugas lapor dan lacak | Pengguna datang untuk menyampaikan kejadian atau melihat penanganan, bukan membaca promosi |
-| Dashboard berpusat pada antrean kasus | Petugas membutuhkan tindakan berikutnya, bukan angka statistik contoh |
-| Kartu digunakan untuk laporan atau kelompok isian | Batas kartu menyatukan satu objek yang memang perlu diperiksa bersama |
-| Garis tipis untuk pemisah; garis lebih gelap untuk input | Dekorasi tidak disamakan dengan batas kontrol yang harus terlihat |
+| Portal berpusat pada antrean kasus | Petugas membutuhkan tindakan berikutnya, bukan angka statistik contoh |
+| Kartu hanya untuk laporan atau kelompok isian | Batas kartu menyatukan satu objek yang memang perlu diperiksa bersama |
 | Teks status tetap ada selain warna | Status harus terbaca tanpa membedakan warna |
-| Jarak antarbagian lebih besar dari jarak label-input | Menunjukkan hubungan antar informasi dalam formulir |
-| Tombol mobile setidaknya 44 × 44 px | Tindakan tidak menjadi teks kecil yang sulit disentuh |
-| Bahasa faktual, bukan slogan keberanian | Pelapor tidak perlu diyakinkan dengan janji yang belum dibuktikan |
-| Gerakan singkat dan terbatas | Scroll memperjelas peralihan ke panduan beranda. Kode pelacakan bergerak singkat setelah laporan diterima. Formulir tetap statis dan pengaturan kurangi gerakan dihormati. |
+| Tombol dan kontrol setidaknya 44 px pada mobile | Tindakan tidak menjadi teks kecil yang sulit disentuh |
+| Bahasa faktual, tanpa tanda seru dan slogan | Pelapor tidak perlu diyakinkan dengan janji yang belum dibuktikan |
+| Gerak singkat dan sekali jalan | Halaman muncul sekali saat dibuka, jalur status tergambar sampai tahap terakhir, alur Cara kerja tergambar saat discroll, dan kode pelacakan muncul per grup. Tidak ada gerak berulang selain penanda memuat. Pengaturan kurangi gerakan menghentikan semuanya |
 
-Motif produk adalah catatan kasus: lab, pihak terkait, kronologi, status, lalu tindakan. Struktur ini berulang dalam formulir, pelacakan, dan portal petugas. Tidak menggunakan ilustrasi baru, foto orang, testimoni, atau klaim keamanan.
+Tidak menggunakan foto orang, testimoni, logo kampus, atau klaim keamanan. Data contoh selalu berlabel simulasi.
 
-## Batas desain statis
+## Desain statis lama
 
-SVG adalah spesifikasi tampilan, bukan kontrol yang bisa diklik. Interaksi aplikasi, navigasi keyboard, autentikasi, dan pembatasan kasus harus diuji pada implementasi terpisah. Galeri HTML hanya untuk membuka dan mengunduh artboard. Data kasus selalu berlabel simulasi; angka ringkasan fiktif tidak ditampilkan.
+Artboard SVG di `docs/design/` adalah rancangan awal sebelum redesain dan tidak lagi mencerminkan tampilan aplikasi. Alur dan isinya tetap menjadi acuan, tetapi warna, huruf, dan tata letak mengikuti dokumen ini serta `frontend/assets/css/style.css`. SVG adalah spesifikasi tampilan, bukan kontrol yang bisa diklik.

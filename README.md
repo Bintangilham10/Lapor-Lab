@@ -219,7 +219,9 @@ Laporan bukan postingan publik. Jika statistik ditambahkan, gunakan rekap tanpa 
 | Bagian | Teknologi |
 | --- | --- |
 | Frontend | HTML, CSS, JavaScript tanpa framework frontend |
-| Animasi frontend | GSAP ScrollTrigger untuk bagian panduan di beranda, Motion untuk konfirmasi kode, dan Lenis untuk roda scroll desktop |
+| Animasi frontend | GSAP ScrollTrigger untuk seksi beranda dan alur Cara kerja, Motion untuk kode pelacakan di tanda terima, Lenis untuk roda scroll desktop, dan CSS untuk kemunculan halaman serta jalur status |
+| Huruf dan ikon | IBM Plex Sans dan IBM Plex Mono (OFL-1.1) dari paket `@fontsource`, disajikan oleh Express sendiri; ikon Lucide (ISC) sebagai sprite SVG di `index.html` |
+| Gambar | Gambar hero meja praktikum dibuat dengan Figma AI dan disimpan sebagai WebP di `frontend/assets/img/` |
 | Backend | Node.js + Express |
 | Database | PostgreSQL |
 | Bukti gambar | Penyimpanan berkas privat; database menyimpan metadata dan keterkaitannya dengan laporan |
