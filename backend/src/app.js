@@ -6,7 +6,8 @@ import { staffRouter } from './routes/staff.js';
 
 export const app = express();
 app.disable('x-powered-by');
-app.use(helmet());
+// blob: lets the report form preview chosen evidence images before upload.
+app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } } }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => {
@@ -16,14 +17,20 @@ app.get('/api/health', (req, res) => {
 app.use('/api/reports', reportsRouter);
 app.use('/api/staff', staffRouter);
 
-const animationAssets = {
+// Fonts are served from this server so reporters' browsers never contact a third-party font host.
+const vendorAssets = {
   'gsap.js': 'gsap/dist/gsap.min.js',
   'scroll-trigger.js': 'gsap/dist/ScrollTrigger.min.js',
   'motion.js': 'motion/dist/motion.js',
   'lenis.js': 'lenis/dist/lenis.min.js',
   'lenis.css': 'lenis/dist/lenis.css',
+  'fonts/plex-sans-400.woff2': '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2',
+  'fonts/plex-sans-500.woff2': '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2',
+  'fonts/plex-sans-600.woff2': '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2',
+  'fonts/plex-mono-400.woff2': '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2',
+  'fonts/plex-mono-500.woff2': '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2',
 };
-for (const [name, source] of Object.entries(animationAssets)) {
+for (const [name, source] of Object.entries(vendorAssets)) {
   const path = fileURLToPath(new URL(`../../node_modules/${source}`, import.meta.url));
   app.get(`/assets/vendor/${name}`, (req, res) => res.sendFile(path));
 }
