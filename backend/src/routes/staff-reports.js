@@ -30,7 +30,7 @@ AND NOT EXISTS (
   SELECT 1 FROM report_staff_conflicts conflict WHERE conflict.report_id = r.id AND conflict.staff_id = $1
 )`;
 const reportColumns = `r.id, r.category, r.status, to_char(r.incident_date, 'YYYY-MM-DD') AS date,
-  assignee.id AS "assigneeId", assignee.username AS assignee`;
+  r.created_at AS "createdAt", assignee.id AS "assigneeId", assignee.username AS assignee`;
 const reportScope = `FROM reports r
   JOIN report_staff_routes route ON route.report_id = r.id
   LEFT JOIN staff_accounts assignee ON assignee.id = r.assigned_staff_id AND assignee.role = route.role
