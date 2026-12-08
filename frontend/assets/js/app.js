@@ -2,7 +2,18 @@
 const announcement = document.querySelector('#announcement');
 const menu = document.querySelector('.menu-toggle');
 const categories = ['Dugaan suap atau imbalan', 'Manipulasi presensi', 'Manipulasi nilai', 'Pelanggaran integritas lainnya'];
+const categoryNotes = [
+  'Uang, barang, atau jasa yang diminta atau diberikan sebagai ganti kehadiran atau nilai',
+  'Kehadiran dicatat padahal praktikan tidak hadir, atau dihapus padahal praktikan hadir',
+  'Nilai tugas, tes, atau laporan diubah tanpa dasar penilaian yang semestinya',
+  'Perbuatan lain yang merusak kejujuran praktikum, misalnya joki laporan atau kebocoran soal tes',
+];
 const roles = { admin: 'Administrator Lab', inti: 'Divisi Inti', pembina: 'Dosen Pembina' };
+const roleNotes = {
+  admin: 'Memeriksa kelengkapan laporan dan menentukan jalur penanganan',
+  inti: 'Menindaklanjuti laporan yang diteruskan dan mencatat hasilnya',
+  pembina: 'Menangani laporan yang dialihkan karena konflik kepentingan',
+};
 const parties = ['Asisten', 'Praktikan'];
 const trackingExample = '7Q4M-9R2X-6W8N';
 const categoryKeys = ['bribery', 'attendance', 'grades', 'other'];
@@ -10,6 +21,16 @@ const reportStatuses = {
   received: 'Diterima', under_review: 'Diverifikasi', needs_information: 'Perlu informasi',
   in_progress: 'Ditindaklanjuti', resolved: 'Selesai', closed_without_action: 'Ditutup tanpa tindak lanjut',
 };
+const statusNotes = {
+  received: 'Laporan berhasil dikirim',
+  under_review: 'Kelengkapan dan kejelasan sedang diperiksa',
+  needs_information: 'Menunggu klarifikasi atau bukti tambahan dari pelapor',
+  in_progress: 'Divisi Inti atau dosen pembina sedang menangani',
+  resolved: 'Penanganan selesai dan hasil dicatat',
+  closed_without_action: 'Proses tidak dilanjutkan dengan alasan tercatat',
+};
+const filterLabels = { '': 'Semua', ...reportStatuses, closed_without_action: 'Ditutup' };
+const stages = ['received', 'under_review', 'in_progress', 'resolved'];
 const maxImageSize = 5 * 1024 * 1024;
 const steps = ['Pelapor', 'Kejadian', 'Bukti', 'Tinjau'];
 
@@ -34,50 +55,102 @@ let staffDetail;
 let staffLoading = false;
 let staffViewVersion = 0;
 let activePage;
+let viewKey;
+let entranceDue = false;
+let entranceTimer;
+const previews = new Map();
 
 function newDraft() {
   return { type: '', name: '', reporterCode: '', date: '', approximate: false, location: '', category: '', story: '', explanation: '', confirmed: false, files: [], parties: [{ kind: '', identity: '', unknown: false }] };
 }
 
+// Skenario simulasi untuk tombol "Gunakan kode contoh", berbentuk sama dengan respons API pelacakan.
 const trackingSample = {
-  ...newDraft(), type: 'Praktikan', date: '2026-12-01', category: categories[0],
-  location: 'Ruang praktikum demo, sesi pagi',
-  parties: [{ kind: 'Asisten', identity: 'Asisten B (AST-02)' }], files: ['bukti-simulasi.png'],
-  story: 'Contoh pelaporan dugaan pelanggaran praktikum.', explanation: 'Jadwal sesi dapat diperiksa.',
-  status: 'Perlu informasi', history: ['Diterima', 'Diverifikasi', 'Ditindaklanjuti', 'Perlu informasi'],
-  messages: [{ author: 'Divisi Inti', text: 'Mohon tambahkan sesi praktikum dan jelaskan bagaimana Anda mengetahui kejadian tersebut.' }],
+  status: 'needs_information', category: 'bribery', date: '2026-12-01', approximate: false, outcome: null,
+  pendingRequestId: 'contoh',
+  history: [
+    { status: 'received', changedAt: '2026-12-01T02:14:00Z' },
+    { status: 'under_review', changedAt: '2026-12-01T06:40:00Z' },
+    { status: 'in_progress', changedAt: '2026-12-02T03:05:00Z' },
+    { status: 'needs_information', changedAt: '2026-12-03T04:30:00Z' },
+  ],
+  messages: [{ author: 'staff', text: 'Mohon tambahkan sesi praktikum dan jelaskan bagaimana Anda mengetahui kejadian tersebut.', createdAt: '2026-12-03T04:30:00Z' }],
+  attachments: [{ filename: 'bukti-simulasi.png' }],
 };
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
 
+const icon = (name, extra = '') => `<svg class="icon${extra ? ` ${extra}` : ''}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+const brand = () => '<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#brand"></use></svg>';
+
 function field(name, label, value = '', options = {}) {
-  const { type = 'text', required = false, placeholder = '', help = '', max = 160, autocomplete = '' } = options;
-  const attrs = `id="${name}" name="${name}" ${required ? 'required' : ''} ${help ? `aria-describedby="${name}-hint"` : ''} ${autocomplete ? `autocomplete="${autocomplete}"` : ''}`;
-  const hint = help ? `<p class="hint" id="${name}-hint">${escape(help)}</p>` : '';
+  const { type = 'text', required = false, optional = false, placeholder = '', help = '', max = 160, autocomplete = '', counter = false } = options;
+  const attrs = `id="${name}" name="${name}"${required ? ' required' : ''}${help ? ` aria-describedby="${name}-hint"` : ''}${autocomplete ? ` autocomplete="${autocomplete}"` : ''}`;
+  const hint = help ? `<p class="field-hint" id="${name}-hint">${escape(help)}</p>` : '';
   const control = type === 'textarea'
-    ? `<textarea ${attrs} maxlength="${max}" placeholder="${escape(placeholder)}">${escape(value)}</textarea>`
+    ? `<textarea ${attrs} maxlength="${max}" placeholder="${escape(placeholder)}"${counter ? ` data-counter="${name}-count"` : ''}>${escape(value)}</textarea>`
     : `<input ${attrs} type="${type}" maxlength="${max}" value="${escape(value)}" placeholder="${escape(placeholder)}">`;
-  return `<div class="field"><label for="${name}">${label}</label>${hint}${control}</div>`;
+  const count = counter ? `<span class="field-count" id="${name}-count" aria-hidden="true">${String(value).length}/${max}</span>` : '';
+  return `<div class="field"><div class="field-label"><label for="${name}">${label}</label>${optional ? '<span class="field-tag">Opsional</span>' : ''}</div>${hint}${control}${count}</div>`;
 }
 
 function select(name, label, items, value = '', required = true) {
   const options = items.map(item => `<option${value === item ? ' selected' : ''}>${escape(item)}</option>`).join('');
-  return `<div class="field"><label for="${name}">${label}</label><div class="select"><select id="${name}" name="${name}" ${required ? 'required' : ''}><option value="">Pilih</option>${options}</select></div></div>`;
+  return `<div class="field"><div class="field-label"><label for="${name}">${label}</label></div><div class="select"><select id="${name}" name="${name}" ${required ? 'required' : ''}><option value="">Pilih</option>${options}</select>${icon('chevron-down')}</div></div>`;
 }
 
-function action(label, name, style = '') {
-  return `<button type="button" class="button ${style}" data-action="${name}">${label}</button>`;
+function action(label, name, style = '', lead = '', extra = '') {
+  return `<button type="button" class="button ${style}" data-action="${name}"${extra}>${lead ? icon(lead) : ''}${label}</button>`;
 }
 
-function link(label, page, style = '') {
-  return `<a class="button ${style}" href="#${page}">${label}</a>`;
+function link(label, page, style = '', lead = '', trail = '') {
+  return `<a class="button ${style}" href="#${page}">${lead ? icon(lead) : ''}${label}${trail ? icon(trail) : ''}</a>`;
 }
 
 function go(page) {
   if (location.hash === `#${page}`) show();
   else location.hash = page;
+}
+
+function viewKeyFor(page) {
+  if (page === 'lapor') return `lapor:${step}`;
+  if (page === 'portal') return `portal:${staffRole ? selected ?? 'antrean' : 'masuk'}`;
+  if (page === 'laporan') return `laporan:${trackedCode ?? 'contoh'}`;
+  if (page === 'diterima') return `diterima:${submitted?.code ?? ''}`;
+  return page;
+}
+
+function waitingView() {
+  if (activePage === 'lapor') return sendingReport;
+  if (activePage === 'petugas') return checkingStaffSession;
+  if (activePage === 'portal') return checkingStaffSession || (Boolean(staffRole && selected) && !staffDetail && staffLoading);
+  return false;
+}
+
+// Entrance halaman hanya diputar sekali per tampilan, bukan setiap render ulang.
+function markEntrance(key, waiting) {
+  if (key !== viewKey) {
+    viewKey = key;
+    entranceDue = true;
+  }
+  clearTimeout(entranceTimer);
+  if (entranceDue && !waiting) {
+    entranceDue = false;
+    main.setAttribute('data-entering', '');
+    entranceTimer = setTimeout(() => main.removeAttribute('data-entering'), 1600);
+  } else {
+    main.removeAttribute('data-entering');
+  }
+}
+
+function focusHeading() {
+  const title = main.querySelector('h1');
+  if (!title) return;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function show(focus = true) {
@@ -90,325 +163,698 @@ function show(focus = true) {
   document.querySelector('#site-header').hidden = inPortal;
   document.querySelector('#site-footer').hidden = inPortal;
   document.querySelector('#staff-nav-link').href = staffRole ? '#portal' : '#petugas';
-  for (const item of document.querySelectorAll('.topbar nav a')) {
-    item.toggleAttribute('data-current', item.hash === `#${activePage}`);
+  const section = { laporan: 'lacak', diterima: 'lapor' }[activePage] ?? activePage;
+  for (const item of document.querySelectorAll('#main-nav a')) {
+    item.toggleAttribute('data-current', item.hash === `#${section}`);
     if (item.hasAttribute('data-current')) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
   window.laporLabAnimations?.reset();
+  prunePreviews();
+  markEntrance(viewKeyFor(activePage), waitingView());
   main.innerHTML = views[activePage]();
   const title = main.querySelector('h1');
   document.title = title ? `LaporLab | ${title.textContent}` : 'LaporLab';
-  if (focus && title) {
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
-  }
+  if (focus) focusHeading();
   window.laporLabAnimations?.render(activePage, main);
 }
 
-function beranda() {
-  return `<div class="container home">
-    <div class="home-grid hero">
-      <section><h1>Laporkan dugaan pelanggaran dalam praktikum laboratorium</h1>
-      <p class="intro">Untuk praktikan dan asisten laboratorium. Ceritakan kejadian yang Anda ketahui. Identitas pelapor boleh dikosongkan.</p>
-      <div class="actions">${link('Buat laporan', 'lapor')}${link('Baca panduan', 'panduan', 'secondary')}</div></section>
-      <section class="panel track-card"><h2>Sudah mengirim laporan?</h2>
-        <p class="muted">Gunakan kode pelacakan untuk melihat status atau menjawab pertanyaan petugas.</p>
-        ${link('Lacak laporan', 'lacak')}<p class="hint">Tidak perlu membuat akun pelapor.</p>
-      </section>
-    </div>
-    <div class="home-grid preparation">
-      <section><h2>Siapkan informasi kejadian</h2><ul><li>Tanggal, lokasi, dan konteks praktikum.</li><li>Pihak yang diduga terlibat, jika diketahui.</li><li>Kronologi dan gambar bukti.</li></ul>
-      <p class="hint"><strong>Sertakan minimal satu gambar bukti.</strong> Jelaskan kaitannya dengan kejadian.</p></section>
-      <section><h2>Setelah laporan dikirim</h2><ol><li>Simpan kode rahasia laporan.</li><li>Admin memeriksa kelengkapan.</li><li>Jawab jika petugas meminta informasi tambahan.</li><li>Pantau status hingga hasil penanganan.</li></ol></section>
-    </div>
-  </div>`;
+function previewUrl(file) {
+  if (!previews.has(file)) previews.set(file, URL.createObjectURL(file));
+  return previews.get(file);
 }
 
-function panduan() {
-  return `<div class="content"><h1>Panduan pelaporan</h1><div class="form-layout">
-    <section class="panel stack" aria-label="Isi laporan">
-      <div><h2>Kejadian yang dapat dilaporkan</h2><p>${categories.join(', ')}.</p></div>
-      <div><h2>Cara menulis kronologi</h2><p>Sebutkan apa yang terjadi, siapa yang diduga terlibat, kapan dan di mana. Jelaskan bagaimana Anda mengetahuinya.</p></div>
-      <div><h2>Identitas dan bukti</h2><p>Nama, kelas, dan kode asisten pelapor boleh dikosongkan. Sertakan minimal satu gambar bukti dan jelaskan bagian yang berkaitan dengan kejadian.</p></div>
-    </section>
-    <aside class="panel dark"><h2>Simpan kode rahasia</h2><p>Kode dipakai untuk melihat perkembangan laporan. Simpan sebelum menutup halaman agar dapat digunakan kembali.</p>${link('Buat laporan', 'lapor', 'secondary')}</aside>
-  </div></div>`;
+function prunePreviews() {
+  const kept = new Set(draft.files);
+  for (const [file, url] of previews) {
+    if (kept.has(file)) continue;
+    URL.revokeObjectURL(url);
+    previews.delete(file);
+  }
 }
 
-function reportForm() {
-  if (sendingReport) return '<div class="content"><h1>Mengirim laporan</h1><p role="status">Bukti sedang dikirim. Tunggu sampai kode pelacakan muncul.</p></div>';
-  const titles = ['Buat laporan', 'Ceritakan kejadian', 'Tambahkan informasi pendukung', 'Periksa laporan'];
-  const fields = [reporterFields, incidentFields, evidenceFields, reviewFields];
-  return `<div class="content"><h1>${titles[step]}</h1>
-  <ol class="steps" aria-label="Langkah formulir">${steps.map((label, index) => `<li ${index === step ? 'aria-current="step"' : index < step ? 'class="done"' : ''}><span>${index + 1}</span>${label}</li>`).join('')}</ol>
-  <div class="form-layout">
-    <form class="panel" id="report-form">${fields[step]()}<div id="report-error" role="alert" class="error" ${submitError ? '' : 'hidden'}>${escape(submitError)}</div>
-      <div class="actions">${step ? action('Kembali', 'previous', 'secondary') : link('Kembali', 'beranda', 'secondary')}
-        <button class="button" type="submit">${['Lanjut ke kejadian', 'Lanjut ke bukti', 'Tinjau laporan', 'Kirim laporan'][step]}</button></div>
-    </form>
-    <aside class="panel dark"><h2>Sebelum melanjutkan</h2><p>Ceritakan kejadian yang Anda ketahui. Pisahkan pengalaman langsung dari informasi orang lain.</p><p>Petugas memeriksa isi laporan sebelum mengambil tindakan.</p></aside>
-  </div></div>`;
-}
-
-function reporterFields() {
-  return `<h2>Tentang pelapor</h2>
-    <fieldset><legend>Anda melapor sebagai</legend><div class="two">
-      ${['Praktikan', 'Asisten Laboratorium'].map(type => `<label class="choice"><input type="radio" name="type" value="${type}" required ${draft.type === type ? 'checked' : ''}> ${type}</label>`).join('')}
-    </div></fieldset>
-    <p class="notice">Kosongkan identitas jika ingin melapor secara anonim.</p>
-    <div class="two">${field('name', 'Nama pelapor (opsional)', draft.name)}
-    ${draft.type ? field('reporterCode', draft.type === 'Praktikan' ? 'Kelas (opsional)' : 'Kode asisten pelapor (opsional)', draft.reporterCode) : ''}</div>`;
-}
-
-function incidentFields() {
-  return `<h2>Pihak yang dilaporkan</h2>
-    ${draft.parties.map((person, index) => partyFields(person, index)).join('')}
-    <div>${draft.parties.length < 5 ? action('Tambah pihak terlapor', 'add-party', 'secondary') : '<p class="hint">Demo mendukung hingga lima pihak terlapor.</p>'}</div>
-    <div class="two">${field('date', 'Tanggal kejadian (wajib)', draft.date, { type: 'date', required: true })}
-    ${select('category', 'Kategori (wajib)', categories, draft.category)}</div>
-    <label class="check"><input type="checkbox" name="approximate" ${draft.approximate ? 'checked' : ''}> Tanggal merupakan perkiraan</label>
-    ${field('location', 'Lokasi atau konteks praktikum (wajib)', draft.location, { required: true })}
-    ${field('story', 'Kronologi (wajib)', draft.story, {
-      type: 'textarea', required: true, max: 3000,
-      help: 'Jelaskan apa, siapa, kapan, di mana, bagaimana, dan dari mana Anda mengetahui kejadian.'
-    })}`;
-}
-
-function partyFields(person, index) {
-  const suffix = index + 1;
-  return `<fieldset class="party"><legend>Pihak ${suffix}</legend><div class="form-fields">
-    ${select(`kind-${index}`, 'Jenis pihak (wajib)', parties, person.kind)}
-    <label class="check"><input type="checkbox" name="unknown-${index}" ${person.unknown ? 'checked' : ''}> Identitas tidak diketahui atau tidak ada dalam daftar</label>
-    ${field(`identity-${index}`, person.unknown ? 'Keterangan pengenal (wajib)' : 'Nama atau kode pihak terlapor (wajib)', person.identity, { required: true })}
-    ${draft.parties.length > 1 ? `<div>${action(`Hapus pihak ${suffix}`, `delete-party-${index}`, 'secondary')}</div>` : ''}
-  </div></fieldset>`;
-}
-
-function evidenceFields() {
-  return `<h2>Bukti pendukung</h2>
-    <div class="field"><label for="evidence">Gambar bukti (wajib)</label>
-      <p class="hint" id="evidence-hint">Sertakan 1 sampai 5 gambar JPG, PNG, atau WebP. Ukuran maksimal 5 MiB per gambar.</p>
-      <input type="file" id="evidence" accept="image/jpeg,image/png,image/webp" multiple aria-required="true" aria-describedby="evidence-hint report-error">
-    </div>
-    <ul class="files" aria-label="Lampiran dipilih">${draft.files.map((file, index) =>
-      `<li><span>${escape(file.name)}</span>${action(`Hapus lampiran ${index + 1}`, `delete-file-${index}`, 'secondary')}</li>`).join('')}</ul>
-    ${field('explanation', 'Informasi pendukung (wajib)', draft.explanation, {
-      type: 'textarea', required: true, max: 1800,
-      help: 'Jelaskan apa yang terlihat pada gambar dan kaitannya dengan kejadian.'
-    })}`;
-}
-
-function summary(report, includeIdentity = true) {
-  const rows = [
-    ['Jenis pelapor', report.type],
-    ...(includeIdentity ? [['Identitas pelapor', [report.name, report.reporterCode].filter(Boolean).join(' · ') || 'Tidak dicantumkan']] : []),
-    ['Pihak yang dilaporkan', report.parties.map(person => `${person.kind}: ${person.identity}${person.unknown ? ' (identitas belum diketahui)' : ''}`).join('\n')],
-    ['Tanggal dan konteks', `${formatDate(report.date)}${report.approximate ? ' (perkiraan)' : ''} · ${report.location}`],
-    ['Kategori', report.category], ['Kronologi', report.story],
-    ['Informasi pendukung', report.explanation], ['Lampiran', report.files.map(file => file.name ?? file).join(', ') || 'Tanpa gambar']
-  ];
-  return `<dl class="summary">${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
-}
-
-function formatDate(value) {
+function formatDate(value, dateStyle = 'long') {
   if (!value) return '';
-  return new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(value));
-}
-
-function reviewFields() {
-  return `<h2>Ringkasan laporan</h2>${summary(draft)}
-    <div class="actions">${action('Ubah pelapor', 'edit-0', 'secondary')}${action('Ubah kejadian', 'edit-1', 'secondary')}${action('Ubah bukti', 'edit-2', 'secondary')}</div>
-    <label class="check"><input type="checkbox" name="confirmed" required ${draft.confirmed ? 'checked' : ''}> Saya menyampaikan laporan dengan jujur berdasarkan informasi yang saya ketahui.</label>`;
-}
-
-function diterima() {
-  if (!submitted) return unavailable('Belum ada laporan yang dikirim di tab ini.', 'lapor', 'Buat laporan');
-  return `<div class="content narrow"><section class="panel stack"><h1>Laporan diterima</h1>
-    <p>Simpan kode ini untuk melihat perkembangan laporan, termasuk setelah halaman dimuat ulang.</p>
-    <code class="code" id="report-code">${escape(submitted.code)}</code>
-    <div class="actions">${action('Salin kode', 'copy', 'secondary')}${action('Unduh kode', 'download', 'secondary')}</div>
-    <p id="copy-status" role="status"></p>
-    <p class="hint">Jangan bagikan kode. Siapa pun yang memilikinya dapat melihat status dan mengunduh bukti.</p>
-    <form id="tracking-form"><p class="error" id="tracking-error" role="alert" hidden></p>
-      <p class="hint" role="status" id="tracking-progress" hidden>Sedang mencari laporan…</p>
-      <div class="actions"><button class="button">Lihat perkembangan</button>${link('Kembali ke beranda', 'beranda', 'secondary')}</div>
-    </form>
-  </section></div>`;
-}
-
-function lacak() {
-  return `<div class="content narrow"><section class="panel"><h1>Lacak laporan</h1>
-    <p>Masukkan kode pelacakan yang disimpan setelah mengirim laporan.</p>
-    <form id="tracking-form">${field('tracking-code', 'Kode pelacakan (wajib)', '', { required: true, max: 50 })}
-      <p class="error" id="tracking-error" role="alert" hidden></p>
-      <p class="hint" role="status" id="tracking-progress" hidden>Sedang mencari laporan…</p>
-      <div class="actions"><button class="button">Lacak laporan</button>${action('Gunakan kode contoh', 'example-code', 'secondary')}</div>
-    </form></section></div>`;
-}
-
-function badge(status) {
-  const tone = status === 'Perlu informasi' ? 'wait' : status === 'Diverifikasi' ? 'review' : '';
-  return `<span class="badge ${tone}">${escape(status)}</span>`;
-}
-
-function thread(report, internal = false) {
-  if (!report.messages.length) return `<p class="muted">${internal ? 'Belum ada catatan internal.' : 'Belum ada pesan untuk pelapor.'}</p>`;
-  return report.messages.map(message => {
-    const author = internal ? message.author : ({ staff: 'Petugas', reporter: 'Pelapor' }[message.author] ?? message.author);
-    const date = message.createdAt ? ` · ${escape(formatMessageTime(message.createdAt))}` : '';
-    return `<div class="message"><strong>${escape(author)}</strong>${date ? `<span class="hint">${date}</span>` : ''}<p>${escape(message.text)}</p></div>`;
-  }).join('');
+  return new Intl.DateTimeFormat('id-ID', { dateStyle, timeZone: 'UTC' }).format(new Date(value));
 }
 
 function formatMessageTime(value) {
   return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
-function clarificationForm() {
-  return `<form id="stored-reply-form">
-    ${field('reply', 'Jawaban klarifikasi (wajib)', '', { type: 'textarea', required: true, max: 1600 })}
-    <div class="field"><label for="reply-images">Gambar tambahan (opsional)</label>
-      <p class="hint" id="reply-images-hint">Maksimal lima gambar JPG, PNG, atau WebP. Maksimal 5 MiB per gambar.</p>
-      <input id="reply-images" name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="reply-images-hint reply-error">
+function shortDate(value) {
+  return value ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(new Date(value)) : '';
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KiB`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MiB`;
+}
+
+function categoryLabel(key) {
+  return categories[categoryKeys.indexOf(key)] ?? key;
+}
+
+function badge(status) {
+  return `<span class="badge" data-status="${escape(status)}">${escape(reportStatuses[status] ?? status)}</span>`;
+}
+
+// Ciri khas: tahap penanganan digambar sebagai jalur sirkuit dengan pad.
+function traceStages(report) {
+  const history = report.history ?? [];
+  const reachedAt = status => history.find(event => event.status === status)?.changedAt;
+  const lastStage = [...history].reverse().find(event => stages.includes(event.status))?.status ?? 'received';
+  const waiting = report.status === 'needs_information';
+  const closed = report.status === 'closed_without_action';
+  const reached = Math.max(0, stages.indexOf(waiting || closed ? lastStage : report.status));
+  return stages.map((stage, index) => {
+    const label = reportStatuses[stage];
+    if (closed && index === stages.length - 1) return { label: 'Ditutup', meta: shortDate(reachedAt('closed_without_action')), state: 'closed' };
+    if (index < reached || (index === reached && (closed || report.status === 'resolved'))) return { label, meta: shortDate(reachedAt(stage)), state: 'done' };
+    if (index === reached) return { label, meta: waiting ? 'Perlu informasi' : shortDate(reachedAt(stage)), state: waiting ? 'waiting' : 'current' };
+    return { label, meta: '', state: closed ? 'skipped' : 'todo' };
+  });
+}
+
+function traceMarkup(report) {
+  const spoken = { done: 'selesai', current: 'tahap saat ini', waiting: 'menunggu informasi', closed: 'laporan ditutup', todo: 'belum dimulai', skipped: 'tidak dilalui' };
+  return `<ol class="trace" aria-label="Tahap penanganan">${traceStages(report).map((item, index) => {
+    const reached = ['done', 'current', 'waiting'].includes(item.state);
+    const current = item.state === 'current' || item.state === 'waiting';
+    return `<li class="${item.state}${reached ? ' reached' : ''}" style="--i:${index}"${current ? ' aria-current="step"' : ''}>
+      <span class="pad" aria-hidden="true"></span>
+      <span class="trace-text"><span class="trace-label">${escape(item.label)}<span class="sr-only">, ${spoken[item.state]}</span></span><span class="trace-meta">${escape(item.meta)}</span></span>
+    </li>`;
+  }).join('')}</ol>`;
+}
+
+function beranda() {
+  const flow = [
+    ['Tulis laporan', 'Pilih peran Anda, ceritakan kronologi, dan sebutkan pihak yang diduga terlibat. Identitas Anda boleh dikosongkan.'],
+    ['Lampirkan bukti', 'Tambahkan satu sampai lima gambar, lalu jelaskan bagian yang berkaitan dengan kejadian.'],
+    ['Simpan kode rahasia', 'Setelah terkirim, Anda menerima kode pelacakan. Simpan baik-baik karena kode yang hilang tidak dapat dipulihkan.'],
+    ['Pantau dan jawab', 'Lihat status penanganan, jawab pertanyaan petugas, dan baca hasil akhirnya dengan kode yang sama.'],
+  ];
+  return `<section class="hero" aria-labelledby="hero-title">
+    <div class="hero-media">
+      <img src="assets/img/hero-lab.webp" srcset="assets/img/hero-lab-960.webp 960w, assets/img/hero-lab.webp 1536w" sizes="100vw" width="1536" height="864" alt="" fetchpriority="high" decoding="async">
     </div>
-    <p class="error" id="reply-error" role="alert" hidden></p>
-    <p class="hint" id="reply-progress" role="status" hidden>Sedang mengirim jawaban…</p>
-    <div><button class="button" type="submit">Kirim jawaban</button></div>
-  </form>`;
+    <div class="container hero-inner">
+      <div class="hero-copy page-item">
+        <h1 class="display" id="hero-title">Laporkan dugaan suap kehadiran dan nilai dalam praktikum</h1>
+        <p class="lead">Untuk praktikan dan asisten Lab Teknik Komputer. Identitas pelapor boleh dikosongkan, lampirkan bukti gambar, lalu pantau penanganannya dengan kode rahasia.</p>
+        <div class="actions">${link('Buat laporan', 'lapor', '', '', 'arrow-right')}${link('Lacak laporan', 'lacak', 'secondary')}</div>
+      </div>
+    </div>
+    <div class="container hero-stage">${heroPreview()}</div>
+  </section>
+
+  <section class="section" aria-labelledby="flow-title">
+    <div class="container">
+      <div class="section-head reveal">
+        <h2 class="section-title" id="flow-title">Cara kerja LaporLab</h2>
+        <p class="lead">Empat langkah dari laporan sampai hasil penanganan, tanpa membuat akun</p>
+      </div>
+      <ol class="flow">${flow.map(([title, text], index) => `<li class="flow-step">
+        <div class="flow-node"><span class="flow-pad" aria-hidden="true">${index + 1}</span>${index < flow.length - 1 ? '<span class="flow-line" aria-hidden="true"></span>' : ''}</div>
+        <h3>${title}</h3><p>${text}</p>
+      </li>`).join('')}</ol>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="category-title">
+    <div class="container split">
+      <div>
+        <div class="section-head reveal">
+          <h2 class="section-title" id="category-title">Apa yang dapat dilaporkan</h2>
+          <p class="lead">Kejadian dalam pelaksanaan praktikum yang Anda alami, lihat, atau ketahui dari orang lain</p>
+        </div>
+        ${categoryList(true)}
+      </div>
+      <aside class="card prep-card reveal" aria-labelledby="prep-title">
+        <div><span class="card-mark sm">${icon('clipboard-list')}</span><h3 class="card-title" id="prep-title">Siapkan sebelum melapor</h3></div>
+        <ul class="checklist">
+          <li>${icon('check')}<span>Tanggal, lokasi, dan sesi praktikum</span></li>
+          <li>${icon('check')}<span>Nama atau kode pihak yang diduga terlibat, jika diketahui</span></li>
+          <li>${icon('check')}<span>Kronologi: apa, siapa, kapan, di mana, dan bagaimana</span></li>
+          <li>${icon('check')}<span>Minimal satu gambar bukti, misalnya tangkapan layar percakapan</span></li>
+        </ul>
+        <div class="notice accent">${icon('eye-off')}<span>Nama, kelas, dan kode asisten pelapor boleh dikosongkan bila Anda ingin melapor secara anonim.</span></div>
+        ${link('Buat laporan', 'lapor', 'block', '', 'arrow-right')}
+      </aside>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="saksi-title">
+    <div class="container">
+      <div class="card saksi reveal">
+        <div class="saksi-copy">
+          <p class="eyebrow-line">Program SAKSI</p>
+          <h2 class="section-title" id="saksi-title">Langkah pertama dari lima komponen integritas praktikum</h2>
+          <p>Program SAKSI diusulkan dalam artikel Kelompok 5, “Ketika Kehadiran dan Nilai Dapat Dibeli”, berdasarkan survei asisten di Laboratorium Teknik Komputer. LaporLab mengerjakan komponen kanal pelaporan beserta proses penanganannya.</p>
+          <p class="small">Selaras dengan SDG 16.5, mengurangi korupsi dan suap dalam segala bentuknya · #CivicIntegrity</p>
+        </div>
+        <ol class="saksi-list" aria-label="Komponen Program SAKSI">
+          <li><span class="pin" aria-hidden="true">S</span><span class="saksi-name">Silang-cek berkala</span></li>
+          <li><span class="pin" aria-hidden="true">A</span><span class="saksi-name">Akses rekap transparan</span></li>
+          <li class="current"><span class="pin" aria-hidden="true">K</span><span class="saksi-name">Kanal pelaporan</span><span class="saksi-tag">LaporLab</span></li>
+          <li><span class="pin" aria-hidden="true">S</span><span class="saksi-name">Sanksi berjenjang</span></li>
+          <li><span class="pin" aria-hidden="true">I</span><span class="saksi-name">Integritas melalui edukasi</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="section track-section" aria-labelledby="track-title">
+    <div class="container">
+      <div class="card track-band reveal">
+        <div>
+          <h2 class="section-title" id="track-title">Sudah mengirim laporan?</h2>
+          <p class="muted">Masukkan kode pelacakan untuk melihat status, menjawab pertanyaan petugas, atau menambah bukti</p>
+        </div>
+        <form class="track-form" id="tracking-form">
+          <label class="sr-only" for="tracking-code">Kode pelacakan</label>
+          <div class="track-input">
+            <input type="text" id="tracking-code" name="tracking-code" class="mono" required maxlength="50" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Tempel kode pelacakan" aria-describedby="tracking-error">
+            <button class="button">Lacak${icon('arrow-right')}</button>
+          </div>
+          <p class="error" id="tracking-error" role="alert" hidden></p>
+          <p class="loading small" role="status" id="tracking-progress" hidden><span class="spinner"></span>Sedang mencari laporan</p>
+        </form>
+      </div>
+    </div>
+  </section>`;
 }
 
-function unavailable(message, page, label) {
-  return `<div class="content narrow"><section class="panel"><h1>${escape(message)}</h1>${link(label, page)}</section></div>`;
-}
-
-function trackDetail() {
-  if (!tracked) return unavailable('Masukkan kode untuk membuka laporan.', 'lacak', 'Lacak laporan');
-  if (trackedCode) return storedReportDetail();
-  return `<div class="content"><p class="demo-note">Data simulasi</p><h1>Perkembangan laporan</h1>
-    <p>${badge(tracked.status)}</p>
-    <div class="case-layout"><section class="panel stack"><h2>Pesan dari petugas</h2>${thread(tracked)}
-      ${tracked.status === 'Perlu informasi' ? `<form id="reply-form">${field('reply', 'Keterangan tambahan (wajib)', '', { type: 'textarea', required: true, max: 1600 })}<div><button class="button">Kirim jawaban</button></div></form>` : ''}
-      ${tracked.outcome ? `<section class="notice"><h2>Hasil penanganan</h2><p>${escape(tracked.outcome)}</p></section>` : ''}
-      <details><summary>Ringkasan laporan</summary>${summary(tracked)}</details>
-    </section><aside class="panel"><h2>Riwayat penanganan</h2><ol class="timeline">${tracked.history.map(status => `<li>${escape(status)}</li>`).join('')}</ol></aside></div>
+function heroPreview() {
+  const message = trackingSample.messages[0];
+  return `<div class="hero-preview page-item" aria-hidden="true" inert>
+    <div class="preview-bar"><strong>Perkembangan laporan</strong><span class="preview-tag">Contoh tampilan</span></div>
+    <div class="preview-body">
+      <div class="preview-meta">
+        <div><span class="preview-label">Kode pelacakan</span><span class="preview-code mono">A3F9 •••• 7C21</span></div>
+        ${badge(trackingSample.status)}
+      </div>
+      ${traceMarkup(trackingSample)}
+      <div class="message"><div class="message-meta"><strong>Petugas</strong><span>${escape(formatMessageTime(message.createdAt))}</span></div><p>${escape(message.text)}</p></div>
+      <div class="preview-reply"><span>Tulis jawaban</span><span class="button small">${icon('send')}Kirim jawaban</span></div>
+    </div>
   </div>`;
 }
 
-function storedReportDetail() {
-  return `<div class="content"><div class="back-nav">${link('Kembali ke pelacakan', 'lacak', 'secondary')}</div>
-    <h1>Perkembangan laporan</h1><p>${badge(reportStatuses[tracked.status])}</p>
-    <div class="case-layout">
-      <section class="panel stack"><h2>Ringkasan laporan</h2>
-        <p>${escape(categories[categoryKeys.indexOf(tracked.category)])} · ${escape(formatDate(tracked.date))}${tracked.approximate ? ' (perkiraan)' : ''}</p>
-        <h2>Percakapan dengan petugas</h2>${thread(tracked)}
-        ${tracked.pendingRequestId ? clarificationForm() : `<div>${action('Perbarui status', 'refresh-tracking', 'secondary')}</div><p class="error" id="refresh-error" role="alert" hidden></p>`}
-        <h2>Hasil penanganan</h2><p>${escape(tracked.outcome || 'Belum ada hasil penanganan.')}</p>
-        <h2>Gambar bukti</h2>
-        <ul class="files" aria-label="Gambar bukti">${tracked.attachments.map((file, index) =>
-          `<li><span>${escape(file.filename)}${file.messageId ? ' · Bukti tambahan' : ''}</span>${action(`Unduh gambar ${index + 1}`, `download-evidence-${index}`, 'secondary')}</li>`).join('')}</ul>
-        <p class="error" id="attachment-error" role="alert" hidden></p>
-      </section>
-      <aside class="panel"><h2>Riwayat penanganan</h2><ol class="timeline">${tracked.history.map(event =>
-        `<li><strong>${escape(reportStatuses[event.status])}</strong><br><span class="hint">${escape(formatMessageTime(event.changedAt))}</span></li>`).join('')}</ol></aside>
-    </div></div>`;
+function categoryList(reveal = false) {
+  return `<ul class="category-list">${categories.map((name, index) => `<li${reveal ? ' class="reveal"' : ''}>
+    <span class="pad" aria-hidden="true"></span><div><h3>${name}</h3><p>${categoryNotes[index]}</p></div>
+  </li>`).join('')}</ul>`;
+}
+
+function roleList() {
+  return `<ul class="role-list">${Object.entries(roles).map(([key, label]) =>
+    `<li><span class="pad" aria-hidden="true"></span><div><strong>${label}</strong><span>${roleNotes[key]}</span></div></li>`).join('')}</ul>`;
+}
+
+function panduan() {
+  return `<div class="container page">
+    <div class="page-head page-item">
+      <p class="eyebrow-line">Panduan pelaporan</p>
+      <h1 class="title">Cara menulis laporan yang dapat diperiksa</h1>
+      <p class="lead">Laporan yang jelas membantu petugas memeriksa kejadian tanpa harus banyak bertanya kembali</p>
+    </div>
+    <div class="layout-2 page-item">
+      <article class="doc">
+        <section aria-labelledby="guide-category"><h2 id="guide-category">Kejadian yang dapat dilaporkan</h2>${categoryList()}</section>
+        <section aria-labelledby="guide-story"><h2 id="guide-story">Menulis kronologi</h2>
+          <p>Jelaskan apa yang terjadi, siapa yang terlibat, kapan dan di mana kejadian berlangsung, bagaimana prosesnya, serta dari mana Anda mengetahui kejadian tersebut.</p>
+          <p>Bedakan hal yang Anda lihat atau alami langsung dengan informasi dari orang lain.</p>
+          <div class="notice">${icon('info')}<span>Contoh: “Pada sesi praktikum pagi, 1 Desember, asisten berkode AST-02 meminta imbalan agar kehadiran saya tetap dicatat. Saya mengalaminya sendiri.”</span></div>
+        </section>
+        <section aria-labelledby="guide-party"><h2 id="guide-party">Pihak yang dilaporkan</h2>
+          <p>Satu laporan dapat menyebut beberapa pihak. Untuk asisten, tulis nama atau kode asisten. Untuk praktikan, tulis nama, NIM, kelas, atau keterangan pengenal lain yang Anda ketahui. Tulis satu orang untuk setiap pihak.</p>
+          <p>Jika identitas lengkap tidak diketahui, centang “Identitas tidak diketahui atau tidak ada dalam daftar”, lalu tulis ciri yang membantu petugas mengenali pihak tersebut.</p>
+        </section>
+        <section aria-labelledby="guide-evidence"><h2 id="guide-evidence">Bukti gambar</h2>
+          <p>Lampirkan minimal satu gambar yang jelas, misalnya tangkapan layar percakapan atau foto lembar presensi, lalu jelaskan bagian yang mendukung laporan. Hindari informasi pribadi yang tidak berkaitan dengan kejadian.</p>
+          <div class="notice">${icon('image')}<span>Foto dari kamera ponsel dapat menyimpan data lokasi dan waktu di dalam berkasnya. Kirim tangkapan layar dari foto tersebut bila ingin mengurangi jejak.</span></div>
+        </section>
+        <section aria-labelledby="guide-status"><h2 id="guide-status">Arti status laporan</h2>
+          <dl class="status-list">${Object.keys(reportStatuses).map(key => `<div><dt>${badge(key)}</dt><dd>${statusNotes[key]}</dd></div>`).join('')}</dl>
+          <p>Setelah Anda menjawab permintaan informasi, laporan kembali ke tahap pemeriksaan atau penanganan sebelumnya. Status Selesai tidak otomatis berarti pihak terlapor terbukti bersalah.</p>
+        </section>
+      </article>
+      <aside class="side-stack sticky">
+        <section class="card guide-card" aria-labelledby="guide-code">
+          <span class="card-mark sm">${icon('key-round')}</span>
+          <h2 class="card-title" id="guide-code">Simpan kode rahasia</h2>
+          <p class="card-text">Kode pelacakan tampil satu kali setelah laporan terkirim. Salin atau unduh sebelum menutup halaman. Untuk laporan anonim, kode yang hilang tidak dapat dipulihkan.</p>
+          <div class="actions">${link('Buat laporan', 'lapor', 'block', '', 'arrow-right')}${link('Lacak laporan', 'lacak', 'secondary block')}</div>
+        </section>
+        <section class="card guide-card" aria-labelledby="guide-roles">
+          <h2 class="card-title" id="guide-roles">Siapa yang menangani</h2>
+          ${roleList()}
+        </section>
+      </aside>
+    </div>
+  </div>`;
+}
+
+function reportForm() {
+  if (sendingReport) {
+    return `<div class="container tight page"><section class="card auth-card page-item">
+      <div class="loading"><span class="spinner"></span><div><h1 class="card-title">Mengirim laporan</h1><p class="muted small" role="status">Bukti sedang dikirim. Tunggu sampai kode pelacakan muncul.</p></div></div>
+    </section></div>`;
+  }
+  const titles = ['Tentang pelapor', 'Ceritakan kejadian', 'Lampirkan bukti', 'Periksa laporan'];
+  const leads = [
+    'Semua kolom wajib diisi kecuali yang bertanda Opsional',
+    'Sebutkan pihak yang diduga terlibat, waktu, tempat, dan kronologinya',
+    'Tambahkan gambar bukti dan jelaskan kaitannya dengan kejadian',
+    'Pastikan isi laporan sudah benar sebelum mengirim',
+  ];
+  const fields = [reporterFields, incidentFields, evidenceFields, reviewFields];
+  return `<div class="container page">
+    <div class="form-head page-item">
+      <p class="eyebrow-line">Buat laporan · Langkah ${step + 1} dari ${steps.length}</p>
+      <h1 class="title">${titles[step]}</h1>
+      <p class="lead">${leads[step]}</p>
+    </div>
+    <ol class="stepper page-item" aria-label="Langkah formulir">${steps.map((label, index) => {
+      const state = index === step ? ' aria-current="step"' : index < step ? ' class="done"' : '';
+      return `<li${state}><span class="pad" aria-hidden="true">${index < step ? icon('check', 'sm') : index + 1}</span><span class="step-name">${label}</span>${index < step ? '<span class="sr-only">, selesai</span>' : ''}</li>`;
+    }).join('')}</ol>
+    <div class="layout-2 page-item">
+      <form class="card form" id="report-form">${fields[step]()}
+        <div id="report-error" role="alert" class="error" ${submitError ? '' : 'hidden'}>${escape(submitError)}</div>
+        <div class="form-actions">${step ? action('Kembali', 'previous', 'ghost', 'arrow-left') : link('Kembali', 'beranda', 'ghost', 'arrow-left')}
+          <button class="button" type="submit">${['Lanjut ke kejadian', 'Lanjut ke bukti', 'Tinjau laporan', 'Kirim laporan'][step]}${icon(step === 3 ? 'send' : 'arrow-right')}</button>
+        </div>
+      </form>
+      <aside class="side-stack sticky">${formTips()}</aside>
+    </div>
+  </div>`;
+}
+
+function formTips() {
+  const tip = [
+    ['eye-off', 'Melapor tanpa identitas', 'Kosongkan nama, kelas, dan kode asisten jika ingin melapor secara anonim. Kode pelacakan tetap Anda terima.'],
+    ['file-text', 'Menulis kronologi', 'Jelaskan apa, siapa, kapan, di mana, dan bagaimana kejadian berlangsung. Pisahkan pengalaman langsung dari informasi orang lain.'],
+    ['image', 'Bukti yang membantu', 'Tangkapan layar percakapan, foto lembar presensi, atau rekap nilai. Foto dari kamera ponsel dapat menyimpan data lokasi, jadi tangkapan layar lebih aman.'],
+    ['circle-check', 'Sebelum mengirim', 'Isi laporan tidak dapat diubah setelah terkirim. Anda tetap dapat menjawab pertanyaan petugas dan menambah bukti dengan kode pelacakan.'],
+  ][step];
+  return `<section class="card" aria-labelledby="tip-title"><span class="card-mark sm">${icon(tip[0])}</span><h2 class="card-title" id="tip-title">${tip[1]}</h2><p class="card-text">${tip[2]}</p></section>
+    <p class="aside-note">${icon('info')}<span>Petugas memeriksa isi laporan sebelum mengambil tindakan. Kelengkapan laporan tidak otomatis membuktikan dugaan.</span></p>`;
+}
+
+function reporterFields() {
+  const types = [['Praktikan', 'Mengikuti praktikum sebagai mahasiswa'], ['Asisten Laboratorium', 'Membantu pelaksanaan praktikum di laboratorium']];
+  return `<fieldset class="form-section"><legend>Anda melapor sebagai</legend><div class="choice-grid">
+      ${types.map(([type, note]) => `<label class="choice"><input type="radio" name="type" value="${type}" required ${draft.type === type ? 'checked' : ''}><strong>${type}</strong><span>${note}</span></label>`).join('')}
+    </div></fieldset>
+    <div class="form-section">
+      <div class="section-label"><h2 class="card-title">Identitas pelapor</h2><p class="field-hint">Identitas tidak wajib diisi. Kosongkan jika ingin melapor secara anonim.</p></div>
+      <div class="two">${field('name', 'Nama pelapor', draft.name, { optional: true, autocomplete: 'off' })}
+      ${draft.type ? field('reporterCode', draft.type === 'Praktikan' ? 'Kelas' : 'Kode asisten pelapor', draft.reporterCode, { optional: true, autocomplete: 'off' }) : ''}</div>
+    </div>`;
+}
+
+function incidentFields() {
+  return `<div class="form-section">
+      <div class="section-label"><h2 class="card-title">Pihak yang dilaporkan</h2><p class="field-hint">Tulis satu nama atau kode untuk setiap pihak, misalnya AST-03</p></div>
+      ${draft.parties.map((person, index) => partyFields(person, index)).join('')}
+      <div>${draft.parties.length < 5 ? action('Tambah pihak terlapor', 'add-party', 'secondary small', 'plus') : '<p class="field-hint">Demo mendukung hingga lima pihak terlapor</p>'}</div>
+    </div>
+    <div class="form-section">
+      <div class="section-label"><h2 class="card-title">Detail kejadian</h2></div>
+      <div class="two">${field('date', 'Tanggal kejadian', draft.date, { type: 'date', required: true })}
+      ${select('category', 'Kategori', categories, draft.category)}</div>
+      <label class="check"><input type="checkbox" name="approximate" ${draft.approximate ? 'checked' : ''}> Tanggal merupakan perkiraan</label>
+      ${field('location', 'Lokasi atau konteks praktikum', draft.location, { required: true, placeholder: 'Contoh: ruang praktikum, sesi pagi modul 3' })}
+      ${field('story', 'Kronologi', draft.story, {
+        type: 'textarea', required: true, max: 3000, counter: true,
+        help: 'Jelaskan apa, siapa, kapan, di mana, bagaimana, dan dari mana Anda mengetahui kejadian'
+      })}
+    </div>`;
+}
+
+function partyFields(person, index) {
+  const suffix = index + 1;
+  return `<fieldset class="party"><legend>Pihak ${suffix}</legend>
+    ${draft.parties.length > 1 ? `<button type="button" class="button ghost small icon-only party-remove" data-action="delete-party-${index}" aria-label="Hapus pihak ${suffix}">${icon('trash-2')}</button>` : ''}
+    <div class="two">${select(`kind-${index}`, 'Jenis pihak', parties, person.kind)}
+    ${field(`identity-${index}`, person.unknown ? 'Keterangan pengenal' : 'Nama atau kode pihak terlapor', person.identity, {
+      required: true, placeholder: person.unknown ? 'Contoh: asisten sesi Rabu pagi' : 'Contoh: AST-03'
+    })}</div>
+    <label class="check"><input type="checkbox" name="unknown-${index}" ${person.unknown ? 'checked' : ''}> Identitas tidak diketahui atau tidak ada dalam daftar</label>
+  </fieldset>`;
+}
+
+function evidenceFields() {
+  const count = draft.files.length;
+  return `<div class="form-section">
+      <div class="field">
+        <div class="field-label"><label for="evidence">Gambar bukti</label><span class="field-tag">${count} dari 5</span></div>
+        <div class="dropzone">
+          <input type="file" id="evidence" accept="image/jpeg,image/png,image/webp" multiple aria-required="true" aria-describedby="evidence-hint report-error"${count >= 5 ? ' disabled' : ''}>
+          <span class="dropzone-icon">${icon('image-plus')}</span>
+          <strong>${count >= 5 ? 'Batas lima gambar tercapai' : count ? 'Tambah gambar lain' : 'Pilih atau seret gambar bukti'}</strong>
+          <p id="evidence-hint">JPG, PNG, atau WebP. Satu sampai lima gambar, maksimal 5 MiB per gambar</p>
+        </div>
+      </div>
+      ${count ? `<ul class="thumbs" aria-label="Lampiran dipilih">${draft.files.map((file, index) => `<li class="thumb">
+        <img src="${previewUrl(file)}" alt="Pratinjau ${escape(file.name)}">
+        <div class="thumb-foot"><span class="thumb-name"><span>${escape(file.name)}</span><small>${formatSize(file.size)}</small></span>
+          <button type="button" class="button ghost small icon-only" data-action="delete-file-${index}" aria-label="Hapus lampiran ${index + 1}, ${escape(file.name)}">${icon('trash-2')}</button>
+        </div>
+      </li>`).join('')}</ul>` : ''}
+    </div>
+    <div class="form-section">
+      ${field('explanation', 'Informasi pendukung', draft.explanation, {
+        type: 'textarea', required: true, max: 1800, counter: true,
+        help: 'Jelaskan apa yang terlihat pada gambar dan kaitannya dengan kejadian'
+      })}
+    </div>`;
+}
+
+function reviewFields() {
+  const identity = [draft.name, draft.reporterCode].filter(Boolean).join(' · ') || 'Tidak dicantumkan';
+  const groups = [
+    ['Pelapor', 'edit-0', [['Jenis pelapor', draft.type], ['Identitas pelapor', identity]]],
+    ['Kejadian', 'edit-1', [
+      ['Pihak yang dilaporkan', draft.parties.map(person => `${person.kind}: ${person.identity}${person.unknown ? ' (identitas belum diketahui)' : ''}`).join('\n')],
+      ['Tanggal', `${formatDate(draft.date)}${draft.approximate ? ' (perkiraan)' : ''}`],
+      ['Lokasi atau konteks', draft.location], ['Kategori', draft.category], ['Kronologi', draft.story],
+    ]],
+    ['Bukti', 'edit-2', [
+      ['Lampiran', `${draft.files.length} gambar`, draft.files.length ? `<span class="thumb-strip">${draft.files.map(file => `<img src="${previewUrl(file)}" alt="${escape(file.name)}">`).join('')}</span>` : ''],
+      ['Informasi pendukung', draft.explanation],
+    ]],
+  ];
+  return `<div class="review">${groups.map(([title, name, rows]) => `<section class="review-group" aria-labelledby="${name}-title">
+      <div class="review-head"><h2 class="card-title" id="${name}-title">${title}</h2>${action('Ubah', name, 'ghost small', 'pencil', ` aria-label="Ubah ${title.toLowerCase()}"`)}</div>
+      <dl class="facts">${rows.map(([label, value, extra = '']) => `<div><dt>${label}</dt><dd>${escape(value)}${extra}</dd></div>`).join('')}</dl>
+    </section>`).join('')}</div>
+    <label class="check confirm"><input type="checkbox" name="confirmed" required ${draft.confirmed ? 'checked' : ''}> Saya menyampaikan laporan dengan jujur berdasarkan informasi yang saya ketahui.</label>`;
+}
+
+function diterima() {
+  if (!submitted) return unavailable('Belum ada laporan yang dikirim di tab ini', 'lapor', 'Buat laporan', 'Kirim laporan terlebih dahulu untuk menerima kode pelacakan.');
+  const groups = submitted.code.match(/.{1,4}/g) ?? [submitted.code];
+  return `<div class="container narrow page">
+    <section class="receipt page-item" aria-labelledby="receipt-title">
+      <div class="receipt-top">
+        <span class="receipt-mark">${icon('check')}</span>
+        <h1 class="title" id="receipt-title">Laporan diterima</h1>
+        <p class="muted">Simpan kode ini untuk melihat perkembangan laporan, menjawab pertanyaan petugas, dan menambah bukti. Kode tidak dapat ditampilkan lagi setelah halaman ditutup.</p>
+      </div>
+      <div class="receipt-tear" aria-hidden="true"></div>
+      <div class="receipt-code">
+        <span class="mini-title">Kode pelacakan</span>
+        <code class="code-groups" id="report-code">${groups.map(group => `<span class="code-group">${escape(group)}</span>`).join('')}</code>
+        <div class="actions">${action('Salin kode', 'copy', 'secondary', 'copy')}${action('Unduh kode', 'download', 'secondary', 'download')}<p id="copy-status" class="copy-status" role="status"></p></div>
+        <div class="notice warning">${icon('triangle-alert')}<span>Jangan bagikan kode. Siapa pun yang memilikinya dapat melihat status dan mengunduh bukti.</span></div>
+      </div>
+    </section>
+    <form id="tracking-form" class="receipt-next page-item">
+      <p class="error" id="tracking-error" role="alert" hidden></p>
+      <p class="loading" role="status" id="tracking-progress" hidden><span class="spinner"></span>Sedang mencari laporan</p>
+      <div class="actions"><button class="button">Lihat perkembangan${icon('arrow-right')}</button>${link('Kembali ke beranda', 'beranda', 'ghost')}</div>
+    </form>
+  </div>`;
+}
+
+function lacak() {
+  return `<div class="container tight page">
+    <section class="card auth-card page-item" aria-labelledby="track-page-title">
+      <span class="card-mark">${icon('search')}</span>
+      <h1 class="title" id="track-page-title">Lacak laporan</h1>
+      <p class="muted">Masukkan kode pelacakan yang Anda simpan setelah mengirim laporan</p>
+      <form id="tracking-form" class="form">
+        <div class="field">
+          <div class="field-label"><label for="tracking-code">Kode pelacakan</label></div>
+          <p class="field-hint" id="tracking-code-hint">32 karakter berupa angka dan huruf A sampai F. Spasi dan tanda hubung boleh ikut ditempel.</p>
+          <input type="text" id="tracking-code" name="tracking-code" class="mono" required maxlength="50" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="tracking-code-hint tracking-error">
+        </div>
+        <p class="error" id="tracking-error" role="alert" hidden></p>
+        <p class="loading" role="status" id="tracking-progress" hidden><span class="spinner"></span>Sedang mencari laporan</p>
+        <div class="actions"><button class="button">${icon('search')}Lacak laporan</button>${action('Gunakan kode contoh', 'example-code', 'ghost')}</div>
+      </form>
+    </section>
+    <p class="aside-note page-item">${icon('key-round')}<span>Kode bersifat rahasia. Siapa pun yang memegangnya dapat melihat status dan mengunduh bukti. Kode contoh membuka skenario simulasi.</span></p>
+  </div>`;
+}
+
+function threadMarkup(messages, viewer) {
+  if (!messages.length) return `<p class="empty-line">${viewer === 'reporter' ? 'Belum ada pesan dari petugas' : 'Belum ada percakapan dengan pelapor'}</p>`;
+  return `<div class="thread">${messages.map(message => {
+    const fromReporter = message.author === 'reporter';
+    const own = fromReporter === (viewer === 'reporter');
+    const author = fromReporter ? (viewer === 'reporter' ? 'Anda' : 'Pelapor') : 'Petugas';
+    return `<div class="message${own ? ' own' : ''}"><div class="message-meta"><strong>${author}</strong>${message.createdAt ? `<span>${escape(formatMessageTime(message.createdAt))}</span>` : ''}</div><p>${escape(message.text)}</p></div>`;
+  }).join('')}</div>`;
+}
+
+function notesMarkup(notes) {
+  if (!notes.length) return '<p class="empty-line">Belum ada catatan internal</p>';
+  return `<div class="thread">${notes.map(note => `<div class="message note"><div class="message-meta"><strong>${escape(note.author)}</strong>${note.createdAt ? `<span>${escape(formatMessageTime(note.createdAt))}</span>` : ''}</div><p>${escape(note.text)}</p></div>`).join('')}</div>`;
+}
+
+function statusTimeline(history) {
+  return `<ol class="timeline">${history.map(event => `<li><span class="pad" aria-hidden="true"></span><div>
+    <strong>${escape(reportStatuses[event.status] ?? event.status)}</strong>${event.changedAt ? `<span class="meta">${escape(formatMessageTime(event.changedAt))}</span>` : ''}
+  </div></li>`).join('')}</ol>`;
+}
+
+function clarificationForm() {
+  return `<form id="stored-reply-form" class="form">
+    ${field('reply', 'Jawaban klarifikasi', '', { type: 'textarea', required: true, max: 1600, counter: true })}
+    <div class="field">
+      <div class="field-label"><span class="label-text" id="reply-images-label">Gambar tambahan</span><span class="field-tag">Opsional</span></div>
+      <p class="field-hint" id="reply-images-hint">Maksimal lima gambar JPG, PNG, atau WebP, masing-masing maksimal 5 MiB</p>
+      <div class="file-pick">
+        <input id="reply-images" name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-labelledby="reply-images-label" aria-describedby="reply-images-hint reply-images-status reply-error">
+        <label for="reply-images" class="button secondary small" aria-hidden="true">${icon('image-plus')}Pilih gambar</label>
+        <span class="file-pick-status" id="reply-images-status">Belum ada gambar dipilih</span>
+      </div>
+    </div>
+    <p class="error" id="reply-error" role="alert" hidden></p>
+    <p class="loading" id="reply-progress" role="status" hidden><span class="spinner"></span>Sedang mengirim jawaban</p>
+    <div><button class="button" type="submit">${icon('send')}Kirim jawaban</button></div>
+  </form>`;
+}
+
+function unavailable(message, page, label, text = '') {
+  return `<div class="container tight page"><section class="card auth-card empty page-item">
+    <span class="card-mark">${icon('inbox')}</span><h1 class="card-title">${escape(message)}</h1>${text ? `<p class="muted">${escape(text)}</p>` : ''}${link(label, page)}
+  </section></div>`;
+}
+
+function trackDetail() {
+  if (!tracked) return unavailable('Masukkan kode untuk membuka laporan', 'lacak', 'Lacak laporan', 'Perkembangan laporan tampil setelah kode pelacakan diperiksa.');
+  const demo = !trackedCode;
+  const pending = Boolean(tracked.pendingRequestId);
+  const closed = tracked.status === 'closed_without_action';
+  return `<div class="container page">
+    <div class="back-nav page-item">${link('Kembali ke pelacakan', 'lacak', 'ghost small', 'arrow-left')}</div>
+    <div class="detail-head page-item">
+      <div>
+        <p class="eyebrow-line${demo ? '' : ' mono'}">${demo ? 'Data simulasi dari kode contoh' : `Kode •••• ${escape(trackedCode.slice(-4))}`}</p>
+        <h1 class="title">Perkembangan laporan</h1>
+        <p class="muted">${escape(categoryLabel(tracked.category))} · kejadian ${escape(formatDate(tracked.date))}${tracked.approximate ? ' (perkiraan)' : ''}</p>
+      </div>
+      ${badge(tracked.status)}
+    </div>
+    <section class="card trace-card page-item" aria-label="Tahap penanganan">${traceMarkup(tracked)}</section>
+    <div class="layout-2 page-item">
+      <div class="stack-lg">
+        <section class="card" aria-labelledby="thread-title">
+          <div class="card-head"><h2 class="card-title" id="thread-title">Percakapan dengan petugas</h2>${pending || demo ? '' : action('Perbarui status', 'refresh-tracking', 'ghost small', 'refresh-cw')}</div>
+          ${threadMarkup(tracked.messages, 'reporter')}
+          ${pending ? `<div class="request"><div class="request-head">${icon('message-square')}<span>Petugas menunggu jawaban Anda</span></div>
+            ${demo ? `<form id="reply-form" class="form">${field('reply', 'Keterangan tambahan', '', { type: 'textarea', required: true, max: 1600, counter: true })}<div><button class="button">${icon('send')}Kirim jawaban</button></div></form>` : clarificationForm()}
+          </div>` : demo ? '' : '<p class="error" id="refresh-error" role="alert" hidden></p>'}
+        </section>
+        <section class="card" aria-labelledby="outcome-title">
+          <h2 class="card-title" id="outcome-title">${closed ? 'Alasan penutupan' : 'Hasil penanganan'}</h2>
+          ${tracked.outcome ? `<p class="prose">${escape(tracked.outcome)}</p>` : '<p class="empty-line">Hasil penanganan tampil di sini setelah laporan selesai atau ditutup</p>'}
+          ${tracked.status === 'resolved' ? `<p class="aside-note outcome-note">${icon('info')}<span>Status Selesai tidak otomatis berarti pihak terlapor terbukti bersalah.</span></p>` : ''}
+        </section>
+      </div>
+      <aside class="side-stack">
+        <section class="card" aria-labelledby="files-title">
+          <h2 class="card-title" id="files-title">Gambar bukti</h2>
+          ${tracked.attachments.length ? `<ul class="files">${tracked.attachments.map((file, index) => `<li class="file">
+            <span class="file-icon">${icon('image')}</span>
+            <span class="file-text"><span class="file-name">${escape(file.filename)}</span><span class="file-meta">${file.messageId ? 'Bukti tambahan' : 'Lampiran laporan'}</span></span>
+            ${demo ? '' : `<button type="button" class="button ghost small icon-only" data-action="download-evidence-${index}" aria-label="Unduh gambar ${index + 1}, ${escape(file.filename)}">${icon('download')}</button>`}
+          </li>`).join('')}</ul>` : '<p class="empty-line">Belum ada gambar bukti</p>'}
+          <p class="error" id="attachment-error" role="alert" hidden></p>
+        </section>
+        <section class="card" aria-labelledby="history-title">
+          <h2 class="card-title" id="history-title">Riwayat status</h2>
+          ${statusTimeline(tracked.history)}
+        </section>
+      </aside>
+    </div>
+  </div>`;
 }
 
 function staffEntry() {
-  if (checkingStaffSession) return '<div class="content"><h1>Portal petugas</h1><p role="status">Memeriksa sesi petugas…</p></div>';
-  return `<div class="content"><div class="back-nav">${link('Kembali ke beranda', 'beranda', 'secondary')}</div><div class="form-layout">
-    <section class="panel dark"><h2>Penanganan laporan</h2><p>Administrator memeriksa kelengkapan, Divisi Inti menindaklanjuti, dan dosen pembina menangani eskalasi.</p></section>
-    <section class="panel stack"><h1>Masuk ke portal petugas</h1>
-      <form id="staff-form">
-        ${field('username', 'Username', '', { required: true, max: 40, autocomplete: 'username' })}
-        ${field('password', 'Password', '', { type: 'password', required: true, max: 100, autocomplete: 'current-password' })}
-        <p class="error" id="staff-error" role="alert" ${staffMessage ? '' : 'hidden'}>${escape(staffMessage)}</p>
-        <p class="hint" id="staff-progress" role="status" hidden>Sedang masuk…</p>
-        <div><button class="button">Masuk</button></div>
-      </form>
-    </section>
-  </div></div>`;
+  if (checkingStaffSession) return '<div class="container tight page"><h1 class="sr-only">Portal petugas</h1><p class="loading" role="status"><span class="spinner"></span>Memeriksa sesi petugas</p></div>';
+  return `<div class="container page">
+    <div class="auth">
+      <div class="auth-media page-item">
+        <img src="assets/img/hero-lab.webp" width="1536" height="864" alt="" decoding="async">
+        <section class="card auth-roles" aria-labelledby="roles-title">
+          <h2 class="mini-title" id="roles-title">Pengguna portal petugas</h2>
+          ${roleList()}
+        </section>
+      </div>
+      <div class="auth-form page-item">
+        <div class="back-nav">${link('Kembali ke beranda', 'beranda', 'ghost small', 'arrow-left')}</div>
+        <h1 class="title">Masuk ke portal petugas</h1>
+        <p class="muted">Gunakan akun petugas laboratorium Anda. Setiap tindakan dicatat atas nama akun yang masuk.</p>
+        <form id="staff-form" class="form">
+          ${field('username', 'Username', '', { required: true, max: 40, autocomplete: 'username' })}
+          ${field('password', 'Password', '', { type: 'password', required: true, max: 100, autocomplete: 'current-password' })}
+          <p class="error" id="staff-error" role="alert" ${staffMessage ? '' : 'hidden'}>${escape(staffMessage)}</p>
+          <p class="loading" id="staff-progress" role="status" hidden><span class="spinner"></span>Sedang masuk</p>
+          <button class="button block">Masuk</button>
+        </form>
+        <p class="aside-note">${icon('info')}<span>Pelapor tidak memerlukan akun. Laporan dipantau dengan kode pelacakan.</span></p>
+      </div>
+    </div>
+  </div>`;
 }
 
 function portal() {
   if (!staffRole || checkingStaffSession) return staffEntry();
   return `<div class="portal">
-    <aside class="portal-sidebar">
-      <a href="#beranda" class="brand">LaporLab</a>
-      <p>${escape(staffUsername)}<br>${roles[staffRole]}</p>
-      <nav aria-label="Navigasi petugas">
-        <a href="#portal" data-action="queue" ${selected ? '' : 'aria-current="page"'}>Antrean laporan</a>
-        <a href="#petugas" data-action="leave">Keluar</a>
+    <aside class="portal-sidebar" aria-label="Navigasi petugas">
+      <a href="#beranda" class="brand">${brand()}<span>LaporLab</span></a>
+      <nav class="side-nav" aria-label="Menu petugas">
+        <a href="#portal" data-action="queue" ${selected ? '' : 'aria-current="page"'}>${icon('inbox')}<span>${staffRole === 'pembina' ? 'Laporan eskalasi' : 'Antrean laporan'}</span></a>
       </nav>
+      <div class="sidebar-foot">
+        <div class="account"><span class="avatar" aria-hidden="true">${escape((staffUsername || '?').slice(0, 1).toUpperCase())}</span><div><strong>${escape(staffUsername)}</strong><span>${roles[staffRole]}</span></div></div>
+        <a href="#petugas" class="side-link" data-action="leave">${icon('log-out')}<span>Keluar</span></a>
+      </div>
     </aside>
-    <div class="portal-main">
-      <div class="back-nav">${selected ? action('Kembali ke antrean', 'queue', 'secondary') : link('Kembali ke beranda', 'beranda', 'secondary')}</div>
-      ${staffMessage ? `<p class="error" role="alert">${escape(staffMessage)}</p>` : ''}
-      ${selected ? staffDetail ? caseDetail(staffDetail) : `<h1>Detail laporan</h1>${staffLoading ? '<p role="status">Memuat laporan…</p>' : action('Coba lagi', 'reload-staff', 'secondary')}` : queue()}
-    </div>
+    <div class="portal-main"><div class="portal-content">
+      ${staffMessage ? `<p class="error page-item" role="alert">${escape(staffMessage)}</p>` : ''}
+      ${selected ? staffDetail ? caseDetail(staffDetail) : detailPlaceholder() : queue()}
+    </div></div>
   </div>`;
+}
+
+function detailPlaceholder() {
+  return `<div class="back-nav">${action('Kembali ke antrean', 'queue', 'ghost small', 'arrow-left')}</div>
+    ${staffLoading ? '<h1 class="sr-only">Detail laporan</h1><p class="loading" role="status"><span class="spinner"></span>Memuat laporan</p>'
+      : `<div class="card queue-empty"><h1 class="card-title">Detail laporan belum dapat dimuat</h1>${action('Coba lagi', 'reload-staff', 'secondary small', 'refresh-cw')}</div>`}`;
 }
 
 function queue() {
   const descriptions = {
-    admin: 'Periksa kelengkapan laporan dan tentukan jalur penanganannya.',
-    inti: 'Buka kasus yang diteruskan dan catat tindakan berikutnya.',
-    pembina: 'Tangani kasus yang dialihkan karena konflik kepentingan.'
+    admin: 'Periksa kelengkapan laporan dan tentukan jalur penanganannya',
+    inti: 'Buka kasus yang diteruskan dan catat tindakan berikutnya',
+    pembina: 'Tangani kasus yang dialihkan karena konflik kepentingan',
   };
-  return `<h1>${staffRole === 'pembina' ? 'Laporan eskalasi' : 'Antrean laporan'}</h1>
-    <p class="demo-note">Laboratorium Demo · ${roles[staffRole]}</p>
-    <p class="notice">${descriptions[staffRole]}</p>
-    <section class="panel stack"><h2>Laporan yang dapat diakses</h2>
-      <div class="field"><label for="case-filter">Saring berdasarkan status</label><div class="select"><select id="case-filter">
-        <option value="">Semua status</option>${Object.entries(reportStatuses).map(([key, label]) =>
-          `<option value="${key}" ${key === caseFilter ? 'selected' : ''}>${label}</option>`).join('')}
-      </select></div></div>
+  return `<div class="portal-head page-item">
+      <p class="eyebrow-line">Laboratorium Demo · ${roles[staffRole]}</p>
+      <h1 class="title">${staffRole === 'pembina' ? 'Laporan eskalasi' : 'Antrean laporan'}</h1>
+      <p class="muted">${descriptions[staffRole]}</p>
+    </div>
+    <div class="tabs page-item" role="group" aria-label="Saring berdasarkan status">
+      ${Object.entries(filterLabels).map(([key, label]) => `<button type="button" class="tab" data-action="filter-${key || 'all'}" aria-pressed="${key === caseFilter}">${label}</button>`).join('')}
+    </div>
+    <section class="card queue-card page-item" aria-label="Laporan yang dapat diakses">
+      <div class="queue-head" aria-hidden="true"><span>Laporan</span><span>Tanggal kejadian</span><span>Diterima</span><span>Status</span><span>Penanggung jawab</span><span></span></div>
       <div id="queue-results" aria-live="polite">${queueResults()}</div>
     </section>`;
 }
 
 function queueResults() {
-  if (staffLoading) return '<p role="status">Memuat antrean…</p>';
-  if (!staffQueue) return action('Coba lagi', 'reload-staff', 'secondary');
+  if (staffLoading) return '<div class="queue-empty"><p class="loading" role="status"><span class="spinner"></span>Memuat antrean</p></div>';
+  if (!staffQueue) return `<div class="queue-empty"><p>Antrean belum dapat dimuat</p>${action('Coba lagi', 'reload-staff', 'secondary small', 'refresh-cw')}</div>`;
   const { reports, page, hasNext } = staffQueue;
-  const pagination = page > 1 || hasNext ? `<div class="actions" aria-label="Halaman antrean">
-    ${page > 1 ? action('Halaman sebelumnya', 'queue-prev', 'secondary') : ''}
-    <span>Halaman ${page}</span>${hasNext ? action('Halaman berikutnya', 'queue-next', 'secondary') : ''}</div>` : '';
-  if (!reports.length && page > 1) return `<p class="muted">Halaman ini kosong.</p>${pagination}`;
-  if (!reports.length) return `<p class="muted">${caseFilter ? 'Tidak ada laporan yang cocok dengan filter ini.' : 'Belum ada laporan dalam antrean ini.'}</p>`;
-  return `<ul class="queue">${reports.map(report => `<li>
-    <div><small class="muted">${escape(formatDate(report.date))}</small><strong>${escape(categories[categoryKeys.indexOf(report.category)])}</strong></div>
-    ${badge(reportStatuses[report.status])}<span class="hint">${escape(report.assignee || 'Belum ditugaskan')}</span>
-    <button type="button" class="button secondary" data-action="open-${escape(report.id)}" aria-label="Buka laporan ${escape(report.id.slice(0, 8))}">Buka laporan</button>
-  </li>`).join('')}</ul>${pagination}`;
+  const pagination = page > 1 || hasNext ? `<div class="pager"><span>Halaman ${page}</span><div class="actions" aria-label="Halaman antrean">
+    ${page > 1 ? action('Sebelumnya', 'queue-prev', 'secondary small', 'arrow-left', ' aria-label="Halaman sebelumnya"') : ''}
+    ${hasNext ? `<button type="button" class="button secondary small" data-action="queue-next" aria-label="Halaman berikutnya">Berikutnya${icon('arrow-right')}</button>` : ''}</div></div>` : '';
+  if (!reports.length && page > 1) return `<div class="queue-empty"><p>Halaman ini kosong</p></div>${pagination}`;
+  if (!reports.length) return `<div class="queue-empty"><span class="card-mark">${icon('inbox')}</span><p>${caseFilter ? 'Tidak ada laporan dengan status ini' : 'Belum ada laporan dalam antrean ini'}</p></div>`;
+  return `<ul class="queue">${reports.map(report => {
+    const category = categoryLabel(report.category);
+    const shortId = report.id.slice(0, 8);
+    return `<li class="queue-row">
+      <div class="cell-main"><strong>${escape(category)}</strong><span class="case-id mono">#${escape(shortId)}</span></div>
+      <div class="cell cell-date">${escape(formatDate(report.date, 'medium'))}</div>
+      <div class="cell cell-in">${report.createdAt ? escape(formatMessageTime(report.createdAt)) : ''}</div>
+      <div class="cell-status">${badge(report.status)}</div>
+      <div class="cell cell-who">${report.assignee ? `<span class="avatar" aria-hidden="true">${escape(report.assignee.slice(0, 1).toUpperCase())}</span><span>${escape(report.assignee)}</span>` : '<span>Belum ditugaskan</span>'}</div>
+      <div class="cell-open"><button type="button" class="row-open" data-action="open-${escape(report.id)}" aria-label="Buka laporan ${escape(shortId)}, ${escape(category)}">${icon('chevron-right')}</button></div>
+    </li>`;
+  }).join('')}</ul>${pagination}`;
 }
 
 function caseDetail(report) {
-  const details = { ...report,
-    type: report.reporterKind === 'assistant' ? 'Asisten Laboratorium' : 'Praktikan',
-    name: report.reporterName, reporterCode: report.reporterClass || report.reporterAssistantCode,
-    category: categories[categoryKeys.indexOf(report.category)],
-    parties: report.parties.map(party => ({ kind: party.kind === 'assistant' ? 'Asisten' : 'Praktikan', identity: party.identification, unknown: party.unknown })),
-    files: report.files.map(file => file.filename),
-  };
-  return `<h1>Laporan ${escape(report.id.slice(0, 8))}</h1><p>${badge(reportStatuses[report.status])}</p>
-    <div class="case-layout">
-      <section class="panel stack"><h2>Kronologi dan bukti</h2>${summary(details)}
-      <h2>Unduh gambar bukti</h2><ul class="files">${report.files.map((file, index) =>
-        `<li><span>${escape(file.filename)}${file.messageId ? ' · Bukti tambahan' : ''}</span>${action('Unduh gambar', `staff-file-${index}`, 'secondary')}</li>`).join('')}</ul>
-      <h2>Percakapan dengan pelapor</h2>${thread(report)}
-      ${report.pendingRequestId ? '<p class="notice warning">Menunggu jawaban pelapor.</p>' : ''}
-      <h2>Catatan internal</h2><p class="hint">Hanya dapat dibaca petugas yang berwenang menangani laporan ini.</p>
-      ${thread({ messages: report.notes }, true)}
-      <h2>Riwayat status</h2><ol>${report.history.map(event => `<li>${escape(reportStatuses[event.status])} · ${escape(formatDate(event.changedAt))}</li>`).join('')}</ol>
-      <h2>Tindakan tercatat</h2>${report.activity.length ? `<ol>${report.activity.map(event =>
-        `<li>${staffActionText[event.action]} · ${escape(event.actor)}${event.assignee ? ` menugaskan ${escape(event.assignee)}` : ''}${event.reason ? `<p>${escape(event.reason)}</p>` : ''}</li>`).join('')}</ol>` : '<p>Belum ada tindakan petugas.</p>'}
-      ${report.outcome ? `<h2>Hasil penanganan</h2><p class="message">${escape(report.outcome)}</p>` : ''}</section>
-      <aside class="panel stack"><h2>Tindakan petugas</h2>
-        <p class="hint">Penanggung jawab utama<br><strong>${escape(report.assignee || 'Belum ditugaskan')}</strong></p>
-        ${staffActions(report)}
-        <div>${action('Perbarui laporan', 'reload-staff', 'secondary')}</div>
+  const reporterType = report.reporterKind === 'assistant' ? 'Asisten Laboratorium' : 'Praktikan';
+  const identity = [report.reporterName, report.reporterClass || report.reporterAssistantCode].filter(Boolean).join(' · ') || 'Tidak dicantumkan';
+  const closed = report.status === 'closed_without_action';
+  return `<div class="back-nav page-item">${action('Kembali ke antrean', 'queue', 'ghost small', 'arrow-left')}</div>
+    <div class="detail-head page-item">
+      <div>
+        <p class="eyebrow-line mono">Laporan #${escape(report.id.slice(0, 8))}</p>
+        <h1 class="title">${escape(categoryLabel(report.category))}</h1>
+        <p class="muted">Kejadian ${escape(formatDate(report.date))}${report.approximate ? ' (perkiraan)' : ''} · ${escape(report.location)}</p>
+      </div>
+      ${badge(report.status)}
+    </div>
+    <section class="card trace-card page-item" aria-label="Tahap penanganan">${traceMarkup(report)}</section>
+    <div class="case-grid page-item">
+      <div class="stack-lg">
+        <section class="card" aria-labelledby="case-content">
+          <h2 class="card-title" id="case-content">Isi laporan</h2>
+          <dl class="facts">
+            <div><dt>Jenis pelapor</dt><dd>${reporterType}</dd></div>
+            <div><dt>Identitas pelapor</dt><dd>${escape(identity)}</dd></div>
+            <div><dt>Kronologi</dt><dd>${escape(report.story)}</dd></div>
+            <div><dt>Informasi pendukung</dt><dd>${escape(report.explanation)}</dd></div>
+          </dl>
+        </section>
+        <section class="card" aria-labelledby="case-parties">
+          <h2 class="card-title" id="case-parties">Pihak yang dilaporkan</h2>
+          <ul class="party-list">${report.parties.map(party => `<li><span class="party-kind">${party.kind === 'assistant' ? 'Asisten' : 'Praktikan'}</span><strong>${escape(party.identification)}</strong>${party.unknown ? '<span class="party-flag">Identitas belum diketahui</span>' : ''}</li>`).join('')}</ul>
+        </section>
+        <section class="card" aria-labelledby="case-files">
+          <h2 class="card-title" id="case-files">Gambar bukti</h2>
+          <ul class="files">${report.files.map((file, index) => `<li class="file">
+            <span class="file-icon">${icon('image')}</span>
+            <span class="file-text"><span class="file-name">${escape(file.filename)}</span><span class="file-meta">${file.messageId ? 'Bukti tambahan dari pelapor' : 'Lampiran laporan'}</span></span>
+            <button type="button" class="button ghost small icon-only" data-action="staff-file-${index}" aria-label="Unduh gambar ${index + 1}, ${escape(file.filename)}">${icon('download')}</button>
+          </li>`).join('')}</ul>
+        </section>
+        <section class="card" aria-labelledby="case-thread">
+          <div class="card-head"><h2 class="card-title" id="case-thread">Percakapan dengan pelapor</h2>${report.pendingRequestId ? '<span class="badge" data-status="needs_information">Menunggu jawaban</span>' : ''}</div>
+          ${threadMarkup(report.messages, 'staff')}
+        </section>
+        <section class="card" aria-labelledby="case-notes">
+          <h2 class="card-title" id="case-notes">Catatan internal</h2>
+          <p class="card-sub">Hanya dapat dibaca petugas yang berwenang menangani laporan ini</p>
+          ${notesMarkup(report.notes)}
+        </section>
+        ${report.outcome ? `<section class="card" aria-labelledby="case-outcome"><h2 class="card-title" id="case-outcome">${closed ? 'Alasan penutupan' : 'Hasil penanganan'}</h2><p class="prose">${escape(report.outcome)}</p></section>` : ''}
+        <section class="card history-grid" aria-label="Riwayat">
+          <div><h2 class="mini-title">Riwayat status</h2>${statusTimeline(report.history)}</div>
+          <div><h2 class="mini-title">Tindakan tercatat</h2>${report.activity.length ? `<ol class="timeline">${report.activity.map(event => `<li><span class="pad" aria-hidden="true"></span><div>
+            <strong>${staffActionText[event.action]}</strong><span class="meta">${escape(event.actor)}${event.assignee ? ` menugaskan ${escape(event.assignee)}` : ''}${event.createdAt ? ` · ${escape(formatMessageTime(event.createdAt))}` : ''}</span>
+            ${event.reason ? `<p>${escape(event.reason)}</p>` : ''}</div></li>`).join('')}</ol>` : '<p class="empty-line">Belum ada tindakan petugas</p>'}</div>
+        </section>
+      </div>
+      <aside class="action-panel">
+        <section class="card stack" aria-labelledby="case-actions">
+          <h2 class="card-title" id="case-actions">Tindakan petugas</h2>
+          <div class="assignee-row">${report.assignee ? `<span class="avatar" aria-hidden="true">${escape(report.assignee.slice(0, 1).toUpperCase())}</span>` : ''}<div><span class="muted">Penanggung jawab utama</span><strong>${escape(report.assignee || 'Belum ditugaskan')}</strong></div></div>
+          ${staffActions(report)}
+          <div>${action('Perbarui laporan', 'reload-staff', 'ghost small', 'refresh-cw')}</div>
+        </section>
       </aside>
     </div>`;
 }
@@ -418,20 +864,28 @@ const staffActionText = {
   close: 'Tutup administratif', resolve: 'Selesaikan penanganan',
   'request-info': 'Minta klarifikasi', note: 'Tambah catatan internal',
 };
+const staffActionIcons = {
+  verify: 'list-checks', assign: 'user-round-check', escalate: 'scale', close: 'x', resolve: 'circle-check',
+  'request-info': 'message-square', note: 'sticky-note',
+};
+const staffActionHints = {
+  assign: 'Status berubah menjadi Ditindaklanjuti dan laporan ditangani petugas yang dipilih',
+  escalate: 'Laporan dialihkan ke dosen pembina. Alasan hanya terlihat oleh petugas',
+  close: 'Status berubah menjadi Ditutup tanpa tindak lanjut. Alasan tampil di halaman pelacakan pelapor',
+  resolve: 'Status berubah menjadi Selesai. Hasil tampil di halaman pelacakan pelapor',
+  'request-info': 'Status berubah menjadi Perlu informasi sampai pelapor menjawab',
+  note: 'Catatan hanya terlihat oleh petugas yang berwenang menangani laporan ini',
+};
 
 function staffActions(report) {
-  if (!report.actions.length) return '<p>Tidak ada tindakan yang tersedia untuk akun ini.</p>';
-  return `<div class="form-fields">${report.actions.map(kind => {
-    if (kind === 'assign' && !report.assignees.length) return '<p>Belum ada penanggung jawab yang dapat ditugaskan.</p>';
-    if (kind === 'escalate' && !report.escalationAssignees.length) return '<p>Belum ada pembina yang dapat menerima pengalihan.</p>';
-    return action(staffActionText[kind], `staff-action-${kind}`, kind === 'close' ? 'danger' : '');
+  if (!report.actions.length) return '<p class="empty-line">Tidak ada tindakan yang tersedia untuk akun ini</p>';
+  const primary = ['verify', 'resolve', 'assign'].find(kind => report.actions.includes(kind));
+  return `<div class="action-list">${report.actions.map(kind => {
+    if (kind === 'assign' && !report.assignees.length) return '<p class="empty-line">Belum ada penanggung jawab yang dapat ditugaskan</p>';
+    if (kind === 'escalate' && !report.escalationAssignees.length) return '<p class="empty-line">Belum ada pembina yang dapat menerima pengalihan</p>';
+    const style = kind === 'close' ? 'danger' : kind === primary ? '' : 'secondary';
+    return action(staffActionText[kind], `staff-action-${kind}`, style, staffActionIcons[kind]);
   }).join('')}</div>`;
-}
-
-function changeStatus(report, status) {
-  if (report.status === status) return;
-  report.status = status;
-  report.history.push(status);
 }
 
 function openStaffDialog(kind) {
@@ -443,18 +897,17 @@ function openStaffDialog(kind) {
     'request-info': 'Pertanyaan yang dapat dibaca pelapor', note: 'Catatan untuk petugas saja',
   }[kind];
   const textField = ['request-info', 'note'].includes(kind) ? 'text' : 'reason';
-  main.insertAdjacentHTML('beforeend', `<dialog aria-labelledby="dialog-title"><form id="staff-action-form" data-kind="${kind}">
-      <h2 id="dialog-title">${staffActionText[kind]}</h2>
-      ${assigning ? `<div class="field"><label for="staff-assignee">Penanggung jawab</label><div class="select"><select id="staff-assignee" name="assigneeId" required><option value="">Pilih petugas</option>${candidates.map(person => `<option value="${escape(person.id)}">${escape(person.username)}</option>`).join('')}</select></div></div>` : ''}
-      ${label ? field(textField, label, '', { type: 'textarea', required: true, max: 1600 }) : ''}
+  main.insertAdjacentHTML('beforeend', `<dialog class="dialog" aria-labelledby="dialog-title"><form id="staff-action-form" data-kind="${kind}">
+      <div class="dialog-head"><h2 id="dialog-title">${staffActionText[kind]}</h2>${staffActionHints[kind] ? `<p class="muted small">${staffActionHints[kind]}</p>` : ''}</div>
+      ${assigning ? `<div class="field"><div class="field-label"><label for="staff-assignee">Penanggung jawab</label></div><div class="select"><select id="staff-assignee" name="assigneeId" required><option value="">Pilih petugas</option>${candidates.map(person => `<option value="${escape(person.id)}">${escape(person.username)}</option>`).join('')}</select>${icon('chevron-down')}</div></div>` : ''}
+      ${label ? field(textField, label, '', { type: 'textarea', required: true, max: 1600, counter: true }) : ''}
       <p class="error" role="alert" hidden></p>
-      <div class="actions">${action('Batal', 'cancel-dialog', 'secondary')}<button class="button">Simpan tindakan</button></div>
+      <div class="actions">${action('Batal', 'cancel-dialog', 'ghost')}<button class="button">Simpan tindakan</button></div>
     </form></dialog>`);
   const dialog = main.querySelector('dialog');
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.showModal();
 }
-
 
 function announce(message) {
   announcement.textContent = message;
@@ -553,8 +1006,15 @@ async function loadStaffReports(reportId, { focus = true, restoreFilter = false 
     if (current === staffViewVersion) {
       staffLoading = false;
       if (activePage === 'portal') {
-        show(focus);
-        if (restoreFilter) main.querySelector('#case-filter')?.focus();
+        // The queue shell stays in place; only its rows change, so the page does not flash.
+        const results = !reportId && !staffMessage ? main.querySelector('#queue-results') : null;
+        if (results) {
+          results.innerHTML = queueResults();
+          if (focus) focusHeading();
+        } else {
+          show(focus);
+        }
+        if (restoreFilter) main.querySelector('.tab[aria-pressed="true"]')?.focus();
       }
     }
   }
@@ -740,16 +1200,24 @@ function showEvidenceError(message) {
 }
 
 async function handleTracking(form, data) {
-  const code = (data.get('tracking-code') ?? submitted?.code ?? '').trim().toUpperCase().replace(/^DEMO-/, '');
-  if (code === trackingExample) {
-    tracked = trackingSample;
+  const raw = String(data.get('tracking-code') ?? submitted?.code ?? '').trim().toUpperCase().replace(/^DEMO-/, '');
+  // Codes are shown in groups of four, so spaces and dashes from a pasted code are ignored.
+  const code = raw.replace(/[\s-]+/g, '');
+  const errorLabel = form.querySelector('#tracking-error');
+  if (code === trackingExample.replaceAll('-', '')) {
+    tracked = structuredClone(trackingSample);
     trackedCode = undefined;
     go('laporan');
     return;
   }
+  if (!/^[A-F0-9]{32}$/.test(code)) {
+    errorLabel.textContent = 'Kode pelacakan terdiri dari 32 karakter berupa angka dan huruf A sampai F. Periksa kembali kode Anda.';
+    errorLabel.hidden = false;
+    form.querySelector('input, button').focus();
+    return;
+  }
   const buttons = [...form.querySelectorAll('button')];
   if (buttons[0].disabled) return;
-  const errorLabel = form.querySelector('#tracking-error');
   const progress = form.querySelector('#tracking-progress');
   errorLabel.hidden = true;
   progress.hidden = false;
@@ -818,6 +1286,15 @@ async function sendClarificationReply(form, data) {
   }
 }
 
+function answerDemoRequest(text) {
+  const now = new Date().toISOString();
+  const resume = [...tracked.history].reverse().find(event => event.status !== 'needs_information')?.status ?? 'under_review';
+  tracked.messages.push({ author: 'reporter', text, createdAt: now });
+  tracked.status = resume;
+  tracked.history.push({ status: resume, changedAt: now });
+  tracked.pendingRequestId = null;
+}
+
 async function refreshTracking(control) {
   if (!trackedCode || control.disabled) return;
   const feedback = main.querySelector('#refresh-error');
@@ -863,15 +1340,20 @@ async function downloadEvidence(control, file) {
 document.addEventListener('input', event => {
   const input = event.target;
   if ('setCustomValidity' in input) input.setCustomValidity('');
+  if (input.dataset?.counter) {
+    const counter = document.getElementById(input.dataset.counter);
+    if (counter) counter.textContent = `${input.value.length}/${input.maxLength}`;
+  }
   if (input.form?.id === 'report-form' && !['type', 'evidence'].includes(input.name || input.id) && !input.name?.startsWith('unknown-')) syncDraft(input.form);
 });
 
 document.addEventListener('change', event => {
   const input = event.target;
-  if (input.id === 'case-filter') {
-    caseFilter = input.value;
-    queuePage = 1;
-    void loadStaffReports(undefined, { focus: false, restoreFilter: true });
+  if (input.id === 'reply-images') {
+    const names = [...input.files].map(file => file.name);
+    main.querySelector('#reply-images-status').textContent = names.length
+      ? `${names.length} gambar dipilih: ${names.join(', ')}`
+      : 'Belum ada gambar dipilih';
     return;
   }
   if (input.form?.id !== 'report-form') return;
@@ -908,9 +1390,8 @@ document.addEventListener('submit', event => {
   if (form.id === 'report-form') void handleReport(form);
   if (form.id === 'tracking-form') void handleTracking(form, data);
   if (form.id === 'stored-reply-form') void sendClarificationReply(form, data);
-  if (form.id === 'reply-form' && !trackedCode && tracked?.status === 'Perlu informasi') {
-    tracked.messages.push({ author: 'Pelapor', text: String(data.get('reply')).trim() });
-    changeStatus(tracked, 'Ditindaklanjuti');
+  if (form.id === 'reply-form' && !trackedCode && tracked?.status === 'needs_information') {
+    answerDemoRequest(String(data.get('reply')).trim());
     announce('Jawaban diterima di demo.');
     show();
   }
@@ -951,9 +1432,9 @@ document.addEventListener('click', async event => {
     const status = main.querySelector('#copy-status');
     try {
       await navigator.clipboard.writeText(submitted.code);
-      status.textContent = 'Kode disalin.';
+      status.textContent = 'Kode disalin';
     } catch {
-      status.textContent = 'Pilih teks kode untuk menyalin manual, atau unduh kode.';
+      status.textContent = 'Salin manual dengan memilih teks kode, atau unduh kode';
     }
   }
   if (name === 'download') {
@@ -961,6 +1442,12 @@ document.addEventListener('click', async event => {
   }
   if (name === 'queue') await loadStaffReports();
   if (name === 'reload-staff') await loadStaffReports(selected);
+  if (name.startsWith('filter-')) {
+    const status = name.slice('filter-'.length);
+    caseFilter = status === 'all' ? '' : status;
+    queuePage = 1;
+    await loadStaffReports(undefined, { focus: false, restoreFilter: true });
+  }
   if (name === 'queue-next' || name === 'queue-prev') {
     queuePage += name === 'queue-next' ? 1 : -1;
     await loadStaffReports();
@@ -981,20 +1468,23 @@ function renderRoute(focus = true) {
   else show(focus);
 }
 
+function closeMenu(returnFocus = false) {
+  if (menu.getAttribute('aria-expanded') !== 'true') return;
+  menu.setAttribute('aria-expanded', 'false');
+  if (returnFocus && menu.offsetWidth) menu.focus();
+}
+
 window.addEventListener('hashchange', renderRoute);
 menu.addEventListener('click', () => {
   menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') === 'false'));
 });
-document.querySelector('.topbar').addEventListener('keydown', event => {
-  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
-    menu.setAttribute('aria-expanded', 'false');
-    menu.focus();
-  }
+document.querySelector('#site-header').addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeMenu(true);
+});
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('#site-header')) closeMenu();
 });
 document.querySelector('#main-nav').addEventListener('click', event => {
-  if (event.target.closest('a')?.hash === location.hash) {
-    menu.setAttribute('aria-expanded', 'false');
-    if (menu.offsetWidth) menu.focus();
-  }
+  if (event.target.closest('a')?.hash === location.hash) closeMenu(true);
 });
 renderRoute(false);

@@ -46,16 +46,24 @@
 
         const { gsap, ScrollTrigger, Lenis } = window;
         gsap.registerPlugin(ScrollTrigger);
+        // power4.out is the GSAP form of the page curve cubic-bezier(0.22, 1, 0.36, 1).
+        const ease = 'power4.out';
         const context = gsap.context(() => {
-          gsap.utils.toArray('.preparation section').forEach(section => {
-            gsap.from(section, {
+          gsap.utils.toArray('.reveal').forEach(element => {
+            gsap.from(element, {
               y: 10,
-              opacity: 0.8,
-              duration: 0.45,
-              ease: 'power2.out',
-              scrollTrigger: { trigger: section, start: 'top 85%', once: true },
+              opacity: 0,
+              duration: 0.48,
+              ease,
+              scrollTrigger: { trigger: element, start: 'top 88%', once: true },
             });
           });
+          const flow = root.querySelector('.flow');
+          if (flow) {
+            gsap.timeline({ scrollTrigger: { trigger: flow, start: 'top 82%', once: true } })
+              .from(flow.querySelectorAll('.flow-step'), { y: 10, opacity: 0, duration: 0.48, ease, stagger: 0.06 })
+              .fromTo(flow.querySelectorAll('.flow-line'), { '--draw': 0 }, { '--draw': 1, duration: 0.44, ease, stagger: 0.12 }, 0.16);
+          }
         }, root);
         cleanup = () => context.revert();
 
@@ -76,11 +84,16 @@
           };
         }
       } else if (page === 'diterima') {
-        const code = root.querySelector('#report-code');
-        if (!code) return;
+        const groups = root.querySelectorAll('.code-group');
+        if (!groups.length) return;
         await load('motion.js');
         if (current !== revision || reducedMotion.matches) return;
-        const animation = window.Motion.animate(code, { y: [6, 0] }, { duration: 0.24, ease: 'easeOut' });
+        const { animate, stagger } = window.Motion;
+        const animation = animate(groups, { opacity: [0, 1], y: [6, 0] }, {
+          duration: 0.36,
+          delay: stagger(0.05, { startDelay: 0.2 }),
+          ease: [0.22, 1, 0.36, 1],
+        });
         cleanup = () => animation.cancel();
       }
     } catch {
