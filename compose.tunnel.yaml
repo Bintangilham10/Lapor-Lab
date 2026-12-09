@@ -3,6 +3,10 @@
 services:
   app:
     command: ["npm", "start"]
+    # Runs without root or Linux capabilities, so a flaw in the app cannot take over the container.
+    user: node
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       NODE_ENV: production
       TRUST_PROXY: "true"
@@ -11,6 +15,8 @@ services:
     restart: unless-stopped
     depends_on:
       - app
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Isi CLOUDFLARE_TUNNEL_TOKEN di .env dengan token dari Cloudflare}

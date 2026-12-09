@@ -395,9 +395,17 @@ docker compose -f compose.yaml -f compose.tunnel.yaml up -d
 docker compose -f compose.yaml -f compose.tunnel.yaml logs tunnel
 ```
 
-Log yang memuat `Registered tunnel connection` menandakan domain sudah tersambung. Mode ini menjalankan Express dengan `NODE_ENV=production`, sehingga cookie petugas hanya dikirim lewat HTTPS. Masuk ke portal petugas melalui domain, bukan `http://127.0.0.1:3000`. Untuk kembali ke mode pengembangan, jalankan `docker compose -f compose.yaml -f compose.tunnel.yaml down` lalu `docker compose up -d`.
+Log yang memuat `Registered tunnel connection` menandakan domain sudah tersambung. Mode ini menjalankan Express dengan `NODE_ENV=production`, sehingga cookie petugas hanya dikirim lewat HTTPS. Masuk ke portal petugas melalui domain, bukan `http://127.0.0.1:3000`. Permintaan `http://` melalui domain dialihkan ke `https://`. Container aplikasi berjalan sebagai user `node` tanpa hak root dan tanpa Linux capabilities. Untuk kembali ke mode pengembangan, jalankan `docker compose -f compose.yaml -f compose.tunnel.yaml down` lalu `docker compose up -d`.
 
-Situs hanya dapat diakses selama laptop menyala, tidak dalam mode sleep, dan Docker Desktop berjalan. Database dan bukti tetap tersimpan di laptop, jadi cadangkan volume PostgreSQL dan `storage/uploads/`. Cloudflare membuka HTTPS di jaringannya sebelum meneruskan permintaan ke laptop, sehingga isi laporan melewati Cloudflare. Pertimbangkan hal ini dalam kebijakan pencatatan sebelum menerima laporan nyata.
+Situs hanya dapat diakses selama laptop menyala, tidak dalam mode sleep, dan Docker Desktop berjalan. Database dan bukti tetap tersimpan di laptop. Cadangkan keduanya secara rutin:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\backup.ps1
+```
+
+Skrip menyimpan `laporlab.dump` (format `pg_dump -Fc`) dan `uploads.zip` di `backups\<waktu>\`. Folder ini diabaikan Git. Isinya data laporan asli, jadi salin ke drive terenkripsi. Untuk memulihkan, salin dump ke container lalu jalankan `pg_restore --clean --if-exists -U laporlab -d laporlab /tmp/laporlab.dump`, dan ekstrak `uploads.zip` ke `storage/uploads/`.
+
+Cloudflare membuka HTTPS di jaringannya sebelum meneruskan permintaan ke laptop, sehingga isi laporan melewati Cloudflare. Pertimbangkan hal ini dalam kebijakan pencatatan sebelum menerima laporan nyata.
 
 ### Struktur direktori
 
@@ -422,6 +430,7 @@ storage/uploads/             Bukti privat; tidak dilayani sebagai static
 scripts/
   setup-env.js               Membuat konfigurasi lokal
   check-db.js                Memeriksa koneksi database
+  backup.ps1                 Mencadangkan database dan bukti ke backups/
 tests/app.test.js            Pemeriksaan server dan batas berkas publik
 docs/                        Disiapkan untuk ERD dan rancangan halaman
 compose.yaml                 PostgreSQL lokal melalui Docker

@@ -8,9 +8,22 @@ export const app = express();
 app.disable('x-powered-by');
 // Behind Cloudflare Tunnel every request arrives from the tunnel container. Trusting that one hop
 // lets rate limits count each visitor separately and lets the secure staff cookie be set over HTTPS.
-if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
-// blob: lets the report form preview chosen evidence images before upload.
-app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } } }));
+if (process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+  // A report typed over plain HTTP can be read on the visitor's network, so the proxy's HTTP requests
+  // are sent to HTTPS. 308 keeps the method and body. Direct local requests carry no forwarded protocol.
+  app.use((req, res, next) => {
+    if (req.get('X-Forwarded-Proto') !== 'http') return next();
+    res.redirect(308, `https://${req.get('Host')}${req.originalUrl}`);
+  });
+}
+// blob: lets the report form preview chosen evidence images before upload. Fonts and stylesheets are
+// served from this server, so no other origin is allowed. Inline styles remain for the animation libraries.
+app.use(helmet({ contentSecurityPolicy: { directives: {
+  'img-src': ["'self'", 'data:', 'blob:'],
+  'font-src': ["'self'", 'data:'],
+  'style-src': ["'self'", "'unsafe-inline'"],
+} } }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => {
