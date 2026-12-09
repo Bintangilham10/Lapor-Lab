@@ -1,0 +1,16 @@
+# Publishes LaporLab on your own domain through Cloudflare Tunnel, served from this laptop.
+# docker compose -f compose.yaml -f compose.tunnel.yaml up -d
+services:
+  app:
+    command: ["npm", "start"]
+    environment:
+      NODE_ENV: production
+      TRUST_PROXY: "true"
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on:
+      - app
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Isi CLOUDFLARE_TUNNEL_TOKEN di .env dengan token dari Cloudflare}

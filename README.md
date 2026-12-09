@@ -380,6 +380,25 @@ npm run db:down
 
 `test:workflow` menguji alur lengkap dengan database PostgreSQL sementara. Jalankan sebelum `db:down`, yang menghentikan database tanpa menghapus datanya. `db:migrate` menerapkan skema dan mencatat migrasi yang sudah berjalan.
 
+### Online melalui domain sendiri (Cloudflare Tunnel)
+
+Laptop menjalankan aplikasi dan Cloudflare Tunnel meneruskan pengunjung domain ke container. Tidak perlu VPS, IP publik, atau membuka port router. HTTPS disediakan Cloudflare.
+
+1. Daftar Cloudflare (paket Free), pilih **Add a domain**, lalu masukkan domain.
+2. Di panel registrar domain, ganti nameserver dengan dua nameserver dari Cloudflare. Tunggu sampai Cloudflare menandai domain **Active**.
+3. Buka **Zero Trust → Networks → Tunnels → Create a tunnel**, pilih **Cloudflared**, beri nama, lalu salin token dari perintah instalasi (teks panjang setelah `--token`).
+4. Pada tab **Public hostname**, isi domain dan atur service ke `HTTP` dengan URL `app:3000`.
+5. Tempel token ke `CLOUDFLARE_TUNNEL_TOKEN` di `.env`, lalu jalankan:
+
+```powershell
+docker compose -f compose.yaml -f compose.tunnel.yaml up -d
+docker compose -f compose.yaml -f compose.tunnel.yaml logs tunnel
+```
+
+Log yang memuat `Registered tunnel connection` menandakan domain sudah tersambung. Mode ini menjalankan Express dengan `NODE_ENV=production`, sehingga cookie petugas hanya dikirim lewat HTTPS. Masuk ke portal petugas melalui domain, bukan `http://127.0.0.1:3000`. Untuk kembali ke mode pengembangan, jalankan `docker compose -f compose.yaml -f compose.tunnel.yaml down` lalu `docker compose up -d`.
+
+Situs hanya dapat diakses selama laptop menyala, tidak dalam mode sleep, dan Docker Desktop berjalan. Database dan bukti tetap tersimpan di laptop, jadi cadangkan volume PostgreSQL dan `storage/uploads/`. Cloudflare membuka HTTPS di jaringannya sebelum meneruskan permintaan ke laptop, sehingga isi laporan melewati Cloudflare. Pertimbangkan hal ini dalam kebijakan pencatatan sebelum menerima laporan nyata.
+
 ### Struktur direktori
 
 ```text
@@ -406,6 +425,7 @@ scripts/
 tests/app.test.js            Pemeriksaan server dan batas berkas publik
 docs/                        Disiapkan untuk ERD dan rancangan halaman
 compose.yaml                 PostgreSQL lokal melalui Docker
+compose.tunnel.yaml          Publikasi lewat Cloudflare Tunnel
 .env.example                 Contoh konfigurasi tanpa rahasia
 package.json                 Dependensi dan perintah proyek
 package-lock.json            Versi dependensi untuk instalasi konsisten

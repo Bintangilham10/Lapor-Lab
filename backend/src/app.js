@@ -6,6 +6,9 @@ import { staffRouter } from './routes/staff.js';
 
 export const app = express();
 app.disable('x-powered-by');
+// Behind Cloudflare Tunnel every request arrives from the tunnel container. Trusting that one hop
+// lets rate limits count each visitor separately and lets the secure staff cookie be set over HTTPS.
+if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
 // blob: lets the report form preview chosen evidence images before upload.
 app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } } }));
 app.use(express.json({ limit: '1mb' }));
